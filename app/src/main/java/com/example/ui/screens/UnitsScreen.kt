@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -53,8 +55,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -220,119 +220,142 @@ fun UnitsScreen(
                     formatter.format(state.numericFromAmount)
                 }
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 68.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // From Unit Selector Capsule
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                        tonalElevation = 1.dp,
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val rowGap = 12.dp
+                    val maxAmountWidth = (maxWidth - rowGap) * 0.48f
+                    val fromFontSize = when {
+                        fromDisplayValue.length > 11 -> 18.sp
+                        fromDisplayValue.length > 8 -> 21.sp
+                        fromDisplayValue.length > 6 -> 24.sp
+                        else -> 28.sp
+                    }
+
+                    Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(22.dp))
-                            .clickable {
-                                isSelectingFrom = true
-                                coroutineScope.launch { sheetState.show() }
-                            }
-                            .testTag("from_unit_selector")
+                            .fillMaxWidth()
+                            .heightIn(min = 68.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        // From Unit Selector Capsule
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                            tonalElevation = 1.dp,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .heightIn(min = 68.dp)
+                                .clip(RoundedCornerShape(22.dp))
+                                .clickable {
+                                    isSelectingFrom = true
+                                    coroutineScope.launch { sheetState.show() }
+                                }
+                                .testTag("from_unit_selector")
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = state.fromUnit.symbol.take(3),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
                                     Text(
-                                        text = state.fromUnit.name,
-                                        style = MaterialTheme.typography.titleMedium,
+                                        text = state.fromUnit.symbol.take(3),
+                                        fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f, fill = false)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = state.fromUnit.name,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Default.ArrowDropDown,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.outline,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = state.fromUnit.symbol,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    Icon(
-                                        imageVector = Icons.Default.ArrowDropDown,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.outline,
-                                        modifier = Modifier.size(20.dp)
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(rowGap))
+
+                        // From Amount Box
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = if (isFromActive) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (state.isAmountHighlighted) 0.85f else 0.45f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                            },
+                            border = if (isFromActive) {
+                                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                            } else {
+                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                            },
+                            modifier = Modifier
+                                .widthIn(max = maxAmountWidth)
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable {
+                                    unitsSubTab = 0
+                                    onFromAmountClick()
+                                }
+                                .testTag("from_unit_amount_box")
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                AnimatedContent(
+                                    targetState = fromDisplayValue,
+                                    transitionSpec = {
+                                        slideInVertically { it / 2 } togetherWith slideOutVertically { -it / 2 }
+                                    },
+                                    label = "from_amount_text"
+                                ) { text ->
+                                    Text(
+                                        text = text,
+                                        style = MaterialTheme.typography.headlineMedium,
+                                        fontSize = fromFontSize,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isFromActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                        textAlign = TextAlign.End,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 Text(
-                                    text = state.fromUnit.symbol,
+                                    text = if (isFromActive) "Active • ${state.fromUnit.symbol}" else "Tap to edit • ${state.fromUnit.symbol}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-
-                    // From Amount Box
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = if (isFromActive) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (state.isAmountHighlighted) 0.85f else 0.45f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                        },
-                        border = if (isFromActive) {
-                            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                        } else {
-                            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                        },
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(18.dp))
-                            .clickable {
-                                unitsSubTab = 0
-                                onFromAmountClick()
-                            }
-                            .testTag("from_unit_amount_box")
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.End,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                        ) {
-                            AnimatedContent(
-                                targetState = fromDisplayValue,
-                                transitionSpec = {
-                                    slideInVertically { it / 2 } togetherWith slideOutVertically { -it / 2 }
-                                },
-                                label = "from_amount_text"
-                            ) { text ->
-                                Text(
-                                    text = text,
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isFromActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                    textAlign = TextAlign.End,
+                                    color = if (isFromActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Text(
-                                text = if (isFromActive) "Active • ${state.fromUnit.symbol}" else "Tap to edit • ${state.fromUnit.symbol}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isFromActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                            )
                         }
                     }
                 }
@@ -378,119 +401,142 @@ fun UnitsScreen(
                     formatter.format(state.numericToAmount)
                 }
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 68.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // To Unit Selector Capsule
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                        tonalElevation = 1.dp,
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val rowGap = 12.dp
+                    val maxAmountWidth = (maxWidth - rowGap) * 0.48f
+                    val toFontSize = when {
+                        toDisplayValue.length > 11 -> 18.sp
+                        toDisplayValue.length > 8 -> 21.sp
+                        toDisplayValue.length > 6 -> 24.sp
+                        else -> 28.sp
+                    }
+
+                    Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(22.dp))
-                            .clickable {
-                                isSelectingTo = true
-                                coroutineScope.launch { sheetState.show() }
-                            }
-                            .testTag("to_unit_selector")
+                            .fillMaxWidth()
+                            .heightIn(min = 68.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        // To Unit Selector Capsule
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                            tonalElevation = 1.dp,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .heightIn(min = 68.dp)
+                                .clip(RoundedCornerShape(22.dp))
+                                .clickable {
+                                    isSelectingTo = true
+                                    coroutineScope.launch { sheetState.show() }
+                                }
+                                .testTag("to_unit_selector")
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.secondaryContainer),
-                                contentAlignment = Alignment.Center
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = state.toUnit.symbol.take(3),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
                                     Text(
-                                        text = state.toUnit.name,
-                                        style = MaterialTheme.typography.titleMedium,
+                                        text = state.toUnit.symbol.take(3),
+                                        fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f, fill = false)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = state.toUnit.name,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Default.ArrowDropDown,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.outline,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = state.toUnit.symbol,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    Icon(
-                                        imageVector = Icons.Default.ArrowDropDown,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.outline,
-                                        modifier = Modifier.size(20.dp)
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(rowGap))
+
+                        // To Amount Box
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = if (isToActive) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (state.isAmountHighlighted) 0.85f else 0.45f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                            },
+                            border = if (isToActive) {
+                                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                            } else {
+                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                            },
+                            modifier = Modifier
+                                .widthIn(max = maxAmountWidth)
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable {
+                                    unitsSubTab = 0
+                                    onToAmountClick()
+                                }
+                                .testTag("to_unit_amount_box")
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                AnimatedContent(
+                                    targetState = toDisplayValue,
+                                    transitionSpec = {
+                                        slideInVertically { it / 2 } togetherWith slideOutVertically { -it / 2 }
+                                    },
+                                    label = "to_amount_text"
+                                ) { text ->
+                                    Text(
+                                        text = text,
+                                        style = MaterialTheme.typography.headlineMedium,
+                                        fontSize = toFontSize,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isToActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                        textAlign = TextAlign.End,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 Text(
-                                    text = state.toUnit.symbol,
+                                    text = if (isToActive) "Active • ${state.toUnit.symbol}" else "Tap to edit • ${state.toUnit.symbol}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-
-                    // To Amount Box
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = if (isToActive) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (state.isAmountHighlighted) 0.85f else 0.45f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                        },
-                        border = if (isToActive) {
-                            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                        } else {
-                            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                        },
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(18.dp))
-                            .clickable {
-                                unitsSubTab = 0
-                                onToAmountClick()
-                            }
-                            .testTag("to_unit_amount_box")
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.End,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                        ) {
-                            AnimatedContent(
-                                targetState = toDisplayValue,
-                                transitionSpec = {
-                                    slideInVertically { it / 2 } togetherWith slideOutVertically { -it / 2 }
-                                },
-                                label = "to_amount_text"
-                            ) { text ->
-                                Text(
-                                    text = text,
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isToActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                    textAlign = TextAlign.End,
+                                    color = if (isToActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Text(
-                                text = if (isToActive) "Active • ${state.toUnit.symbol}" else "Tap to edit • ${state.toUnit.symbol}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isToActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                            )
                         }
                     }
                 }
@@ -674,29 +720,37 @@ private fun UnitCategorySelectorStrip(
     ) {
         UnitCatalog.allCategories.forEach { category ->
             val isSelected = category == selectedCategory
-            FilterChip(
-                selected = isSelected,
-                onClick = { onCategoryChange(category) },
-                label = {
-                    Text(
-                        text = category.displayName,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                    )
-                },
-                leadingIcon = {
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { onCategoryChange(category) }
+                    .testTag("chip_category_${category.id}"),
+                shape = RoundedCornerShape(14.dp),
+                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                border = BorderStroke(
+                    1.dp,
+                    if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                )
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Icon(
                         imageVector = getCategoryIcon(category),
                         contentDescription = category.displayName,
-                        modifier = Modifier.size(18.dp)
+                        tint = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
                     )
-                },
-                shape = RoundedCornerShape(14.dp),
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                ),
-                modifier = Modifier.testTag("chip_category_${category.id}")
-            )
+                    Text(
+                        text = category.displayName,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
         }
     }
 }
