@@ -396,7 +396,7 @@
 
         <main>
             <section class="manual-header">
-                <span class="pill">User Manual</span>
+                <span class="pill">User Manual &middot; v9.0</span>
                 <h1>How to Use Hermes CX</h1>
                 <p>
                     Hermes CX is organized into four bottom-navigation tabs: <strong>Currency</strong>,
@@ -419,15 +419,15 @@
                 <div class="section-badge">Tab 1 &middot; Currency</div>
                 <h2>Currency Converter &amp; Keypad</h2>
                 <p class="section-intro">
-                    Convert between 110+ global currencies in real time. The top card shows the live rate formula
-                    (<code>1 TARGET = rate BASE</code>) and when rates were last updated.
+                    Convert between 110+ global currencies in real time. The top banner shows the live rate formula
+                    (<code>1 TARGET = rate BASE</code>), when rates were last updated, and a one-tap <strong>Copy</strong> button.
                 </p>
 
                 <div class="guide-grid">
                     <div class="guide-block">
                         <h3>Selecting &amp; Swapping Currencies</h3>
                         <ol>
-                            <li>Tap the <strong>top currency capsule</strong> (Target / Foreign) or <strong>bottom currency capsule</strong> (Base) to open the searchable selector sheet.</li>
+                            <li>Tap the <strong>top currency box</strong> (Target / Foreign) or <strong>bottom currency box</strong> (Base) to open the searchable selector sheet.</li>
                             <li>Search by currency code (e.g., <code>USD</code>, <code>JPY</code>), country, currency name, or symbol, or filter by region.</li>
                             <li>Tap the circular <strong>Swap</strong> button between the two rows to invert the Base and Target currencies.</li>
                         </ol>
@@ -438,8 +438,16 @@
                         <ol>
                             <li>Tap either the <strong>top amount box</strong> or <strong>bottom amount box</strong> to choose which side you are typing into.</li>
                             <li>The active box highlights with <em>&ldquo;Ready to type&rdquo;</em>&mdash;entering your first digit automatically replaces the existing number so you don&rsquo;t need to backspace first.</li>
-                            <li>The opposite amount updates immediately as you type.</li>
+                            <li>The opposite amount updates immediately as you type, automatically scaling font size so large numbers remain readable.</li>
                         </ol>
+                    </div>
+
+                    <div class="guide-block">
+                        <h3>One-Tap Copy Result</h3>
+                        <ul>
+                            <li>Tap the <strong>Copy</strong> button in the top rate banner to copy the formatted conversion equation to your clipboard (for example, <code>100.00 EUR = 108.29 USD</code>).</li>
+                            <li>When <strong>Include Bank / Transfer Fee</strong> is enabled in Settings, the copied text also includes the net received amount after fees.</li>
+                        </ul>
                     </div>
 
                     <div class="guide-block">
@@ -454,9 +462,9 @@
                     <div class="guide-block">
                         <h3>Favorite Currency Pairs Strip</h3>
                         <ul>
-                            <li>Directly above the keypad, up to <strong>5 favorite currency pairs</strong> appear as quick-switch chips.</li>
-                            <li><strong>Tap</strong> any pair chip to load both currencies immediately.</li>
-                            <li><strong>Long-press</strong> any pair chip to open the <em>Edit Favorite Pair</em> dialog and customize its <em>From</em> and <em>To</em> currencies.</li>
+                            <li>Directly above the keypad, up to <strong>5 favorite currency pairs</strong> appear as quick-switch buttons&mdash;preconfigured by default to <strong>USD/EUR</strong>, <strong>USD/MYR</strong>, <strong>USD/SGD</strong>, <strong>USD/GBP</strong>, and <strong>USD/JPY</strong>.</li>
+                            <li><strong>Tap</strong> any pair button to load both currencies immediately.</li>
+                            <li><strong>Long-press</strong> any pair button to open the <em>Edit Favorite Pair</em> dialog and customize its <em>From</em> and <em>To</em> currencies.</li>
                         </ul>
                     </div>
                 </div>
@@ -542,9 +550,18 @@
                         <h3>Switching Categories &amp; Units</h3>
                         <ul>
                             <li>Scroll the horizontal <strong>Category Strip</strong> above the keypad to switch between <em>Length</em>, <em>Weight &amp; Mass</em>, <em>Temperature</em>, <em>Volume</em>, <em>Area</em>, <em>Speed</em>, <em>Time</em>, <em>Digital Storage</em>, <em>Pressure</em>, and <em>Energy &amp; Power</em>.</li>
-                            <li>Tap either unit capsule (top <em>From</em> or bottom <em>To</em>) to pick a different unit in the current category.</li>
+                            <li>Tap either unit box (top <em>From</em> or bottom <em>To</em>) to pick a different unit in the current category. Hermes CX remembers your last-used unit pair for each category.</li>
                             <li>Tap either amount box for two-way editing, or tap the center <strong>Swap</strong> button to invert the units.</li>
                         </ul>
+                    </div>
+
+                    <div class="guide-block">
+                        <h3>Reordering Categories</h3>
+                        <ol>
+                            <li><strong>Long-press</strong> any button in the horizontal Category Strip to open the <strong>Reorder Categories</strong> dialog.</li>
+                            <li>Drag a category&rsquo;s left <strong>handle</strong> up or down (the list automatically scrolls near the top and bottom edges) or tap the <strong>Up / Down arrows</strong> to arrange categories in your preferred order.</li>
+                            <li>Tap <strong>Reset</strong> to restore the default order at any time, then tap <strong>Save Order</strong> to apply and save your layout.</li>
+                        </ol>
                     </div>
 
                     <div class="guide-block">
@@ -577,7 +594,7 @@
                     <div class="guide-block">
                         <h3>Refresh Frequency &amp; Sync Status</h3>
                         <ul>
-                            <li>Select a sync interval: <strong>Manual Only (Save data)</strong>, <strong>Every 15 minutes</strong>, <strong>Every 1 hour (Recommended)</strong>, <strong>Every 6 hours</strong>, or <strong>Daily (Every 24 hours)</strong>.</li>
+                            <li>Defaults to <strong>Manual Only (Save data)</strong> so no background data is used unless you choose an automatic schedule: <strong>Every 15 minutes</strong>, <strong>Every 1 hour</strong>, <strong>Every 6 hours</strong>, or <strong>Daily (Every 24 hours)</strong>.</li>
                             <li>View how many currencies are cached offline, the last-synced timestamp, and your current online/offline status.</li>
                             <li>Tap <strong>Sync Market Rates Now</strong> at any time for an immediate update.</li>
                         </ul>
@@ -629,7 +646,7 @@
                     <div class="guide-block">
                         <h3>Quick Navigation &amp; Back Behavior</h3>
                         <p>
-                            All preferences&mdash;saved pairs, pinned currencies, fee settings, precision, and custom theme colors&mdash;are stored locally on your device.
+                            All preferences&mdash;saved currency pairs, pinned currencies, custom unit category order, remembered unit pairs, fee settings, precision, and custom theme colors&mdash;are stored locally on your device.
                             Pressing the Android Back button while on Market, Units, or Settings returns you directly to the Currency converter tab.
                         </p>
                     </div>
