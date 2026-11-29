@@ -11,9 +11,11 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,7 +78,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -88,6 +92,7 @@ import com.example.data.model.UnitCatalog
 import com.example.data.model.UnitCategory
 import com.example.ui.ActiveInputSource
 import com.example.ui.UnitsUiState
+import com.example.ui.components.CategoryOrderDialog
 import com.example.ui.components.KeypadView
 import com.example.ui.components.UnitSelectSheet
 import kotlinx.coroutines.launch
@@ -100,6 +105,7 @@ import java.util.Locale
 fun UnitsScreen(
     state: UnitsUiState,
     onCategoryChange: (UnitCategory) -> Unit,
+    onCategoryOrderChange: (List<UnitCategory>) -> Unit = {},
     onFromUnitChange: (ConversionUnit) -> Unit,
     onToUnitChange: (ConversionUnit) -> Unit,
     onSwapUnits: () -> Unit,
@@ -109,11 +115,13 @@ fun UnitsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var isSelectingFrom by remember { mutableStateOf(false) }
     var isSelectingTo by remember { mutableStateOf(false) }
+    var showCategoryOrderDialog by remember { mutableStateOf(false) }
     var unitsSubTab by remember { mutableIntStateOf(0) } // 0 = Keypad, 1 = All Units
 
     var rotationAngle by remember { mutableFloatStateOf(0f) }
@@ -223,6 +231,7 @@ fun UnitsScreen(
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     val rowGap = 12.dp
                     val maxAmountWidth = (maxWidth - rowGap) * 0.48f
+                    var fromRowHeight by remember { mutableStateOf(72.dp) }
                     val fromFontSize = when {
                         fromDisplayValue.length > 11 -> 18.sp
                         fromDisplayValue.length > 8 -> 21.sp
@@ -233,20 +242,20 @@ fun UnitsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 68.dp),
+                            .heightIn(min = 72.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // From Unit Selector Capsule
                         Surface(
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(18.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                             tonalElevation = 1.dp,
                             modifier = Modifier
                                 .weight(1f, fill = false)
-                                .heightIn(min = 68.dp)
-                                .clip(RoundedCornerShape(22.dp))
+                                .heightIn(min = fromRowHeight)
+                                .clip(RoundedCornerShape(18.dp))
                                 .clickable {
                                     isSelectingFrom = true
                                     coroutineScope.launch { sheetState.show() }
@@ -254,7 +263,7 @@ fun UnitsScreen(
                                 .testTag("from_unit_selector")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
@@ -318,6 +327,13 @@ fun UnitsScreen(
                             },
                             modifier = Modifier
                                 .widthIn(max = maxAmountWidth)
+                                .heightIn(min = 72.dp)
+                                .onSizeChanged { size ->
+                                    val measuredHeight = maxOf(72.dp, with(density) { size.height.toDp() })
+                                    if (measuredHeight != fromRowHeight) {
+                                        fromRowHeight = measuredHeight
+                                    }
+                                }
                                 .clip(RoundedCornerShape(18.dp))
                                 .clickable {
                                     unitsSubTab = 0
@@ -327,6 +343,7 @@ fun UnitsScreen(
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.Center,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                             ) {
                                 AnimatedContent(
@@ -404,6 +421,7 @@ fun UnitsScreen(
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     val rowGap = 12.dp
                     val maxAmountWidth = (maxWidth - rowGap) * 0.48f
+                    var toRowHeight by remember { mutableStateOf(72.dp) }
                     val toFontSize = when {
                         toDisplayValue.length > 11 -> 18.sp
                         toDisplayValue.length > 8 -> 21.sp
@@ -414,20 +432,20 @@ fun UnitsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 68.dp),
+                            .heightIn(min = 72.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // To Unit Selector Capsule
                         Surface(
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(18.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                             tonalElevation = 1.dp,
                             modifier = Modifier
                                 .weight(1f, fill = false)
-                                .heightIn(min = 68.dp)
-                                .clip(RoundedCornerShape(22.dp))
+                                .heightIn(min = toRowHeight)
+                                .clip(RoundedCornerShape(18.dp))
                                 .clickable {
                                     isSelectingTo = true
                                     coroutineScope.launch { sheetState.show() }
@@ -435,7 +453,7 @@ fun UnitsScreen(
                                 .testTag("to_unit_selector")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
@@ -499,6 +517,13 @@ fun UnitsScreen(
                             },
                             modifier = Modifier
                                 .widthIn(max = maxAmountWidth)
+                                .heightIn(min = 72.dp)
+                                .onSizeChanged { size ->
+                                    val measuredHeight = maxOf(72.dp, with(density) { size.height.toDp() })
+                                    if (measuredHeight != toRowHeight) {
+                                        toRowHeight = measuredHeight
+                                    }
+                                }
                                 .clip(RoundedCornerShape(18.dp))
                                 .clickable {
                                     unitsSubTab = 0
@@ -508,6 +533,7 @@ fun UnitsScreen(
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.Center,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                             ) {
                                 AnimatedContent(
@@ -654,8 +680,10 @@ fun UnitsScreen(
             Spacer(modifier = Modifier.weight(1f))
             // Unit category selector strip just above the number keypad
             UnitCategorySelectorStrip(
+                categories = state.categoryOrder,
                 selectedCategory = state.selectedCategory,
-                onCategoryChange = onCategoryChange
+                onCategoryChange = onCategoryChange,
+                onLongClickCategory = { showCategoryOrderDialog = true }
             )
             Spacer(modifier = Modifier.height(6.dp))
             KeypadView(
@@ -702,12 +730,29 @@ fun UnitsScreen(
             }
         )
     }
+
+    // REORDER CATEGORIES DIALOG
+    if (showCategoryOrderDialog) {
+        CategoryOrderDialog(
+            currentOrder = state.categoryOrder,
+            selectedCategory = state.selectedCategory,
+            iconForCategory = ::getCategoryIcon,
+            onDismiss = { showCategoryOrderDialog = false },
+            onSaveOrder = { newOrder ->
+                onCategoryOrderChange(newOrder)
+                showCategoryOrderDialog = false
+            }
+        )
+    }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun UnitCategorySelectorStrip(
+    categories: List<UnitCategory>,
     selectedCategory: UnitCategory,
     onCategoryChange: (UnitCategory) -> Unit,
+    onLongClickCategory: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -718,12 +763,16 @@ private fun UnitCategorySelectorStrip(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        UnitCatalog.allCategories.forEach { category ->
+        categories.forEach { category ->
             val isSelected = category == selectedCategory
             Surface(
                 modifier = Modifier
+                    .heightIn(min = 38.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .clickable { onCategoryChange(category) }
+                    .combinedClickable(
+                        onClick = { onCategoryChange(category) },
+                        onLongClick = onLongClickCategory
+                    )
                     .testTag("chip_category_${category.id}"),
                 shape = RoundedCornerShape(14.dp),
                 color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -741,13 +790,15 @@ private fun UnitCategorySelectorStrip(
                         imageVector = getCategoryIcon(category),
                         contentDescription = category.displayName,
                         tint = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                     Text(
                         text = category.displayName,
                         style = MaterialTheme.typography.labelLarge,
+                        lineHeight = 24.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
                     )
                 }
             }

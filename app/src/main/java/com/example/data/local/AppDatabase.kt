@@ -65,47 +65,6 @@ abstract class AppDatabase : RoomDatabase() {
                     )
                 }
                 dao.insertRates(initialRates)
-
-                // Populate default popular saved pairs
-                val defaultPairs = listOf(
-                    SavedCurrencyPairEntity(
-                        baseCurrency = "USD",
-                        targetCurrency = "EUR",
-                        isPinned = true,
-                        isDefaultWidgetPair = true
-                    ),
-                    SavedCurrencyPairEntity(
-                        baseCurrency = "GBP",
-                        targetCurrency = "USD",
-                        isPinned = true,
-                        isDefaultWidgetPair = false
-                    ),
-                    SavedCurrencyPairEntity(
-                        baseCurrency = "USD",
-                        targetCurrency = "JPY",
-                        isPinned = true,
-                        isDefaultWidgetPair = false
-                    ),
-                    SavedCurrencyPairEntity(
-                        baseCurrency = "EUR",
-                        targetCurrency = "GBP",
-                        isPinned = false,
-                        isDefaultWidgetPair = false
-                    ),
-                    SavedCurrencyPairEntity(
-                        baseCurrency = "USD",
-                        targetCurrency = "CAD",
-                        isPinned = false,
-                        isDefaultWidgetPair = false
-                    ),
-                    SavedCurrencyPairEntity(
-                        baseCurrency = "AUD",
-                        targetCurrency = "USD",
-                        isPinned = false,
-                        isDefaultWidgetPair = false
-                    )
-                )
-                defaultPairs.forEach { dao.insertSavedPair(it) }
             }
         }
     }

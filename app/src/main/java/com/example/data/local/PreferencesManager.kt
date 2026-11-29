@@ -23,6 +23,7 @@ class PreferencesManager(context: Context) {
         const val KEY_DEFAULT_TARGET = "default_target"
         const val KEY_MARKET_BASE = "market_base"
         const val KEY_UNIT_CATEGORY = "unit_category"
+        const val KEY_UNIT_CATEGORY_ORDER = "unit_category_order"
         const val KEY_UNIT_FROM = "unit_from"
         const val KEY_UNIT_TO = "unit_to"
         const val KEY_DECIMAL_PLACES = "decimal_places"
@@ -78,7 +79,7 @@ class PreferencesManager(context: Context) {
     private val _feeEnabledFlow = MutableStateFlow(isFeeEnabled())
     val feeEnabledFlow: StateFlow<Boolean> = _feeEnabledFlow.asStateFlow()
 
-    fun getCadenceMinutes(): Int = prefs.getInt(KEY_CADENCE_MINUTES, CADENCE_1_HOUR)
+    fun getCadenceMinutes(): Int = prefs.getInt(KEY_CADENCE_MINUTES, CADENCE_MANUAL)
 
     fun setCadenceMinutes(minutes: Int) {
         prefs.edit().putInt(KEY_CADENCE_MINUTES, minutes).apply()
@@ -133,6 +134,29 @@ class PreferencesManager(context: Context) {
 
     fun setUnitCategory(category: UnitCategory) {
         prefs.edit().putString(KEY_UNIT_CATEGORY, category.name).apply()
+    }
+
+    fun getUnitCategoryOrder(): List<UnitCategory> {
+        val saved = prefs.getString(KEY_UNIT_CATEGORY_ORDER, null)
+        if (saved.isNullOrBlank()) return UnitCatalog.allCategories
+        val parsed = saved.split(",")
+            .mapNotNull { token ->
+                try {
+                    UnitCategory.valueOf(token.trim())
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            .distinct()
+        val missing = UnitCatalog.allCategories.filter { it !in parsed }
+        return parsed + missing
+    }
+
+    fun setUnitCategoryOrder(order: List<UnitCategory>) {
+        val sanitized = (order.distinct() + UnitCatalog.allCategories).distinct()
+        prefs.edit()
+            .putString(KEY_UNIT_CATEGORY_ORDER, sanitized.joinToString(",") { it.name })
+            .apply()
     }
 
     fun getUnitFrom(category: UnitCategory): String {

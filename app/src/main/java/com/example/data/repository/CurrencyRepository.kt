@@ -16,6 +16,8 @@ import com.example.data.remote.RetrofitClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class CurrencyRepository(
@@ -24,6 +26,10 @@ class CurrencyRepository(
     private val api: CurrencyApiService = RetrofitClient.apiService,
     val preferences: PreferencesManager = PreferencesManager(context)
 ) {
+
+    companion object {
+        private val defaultPairsMutex = Mutex()
+    }
 
     val allRatesFlow: Flow<List<CurrencyRateEntity>> = dao.getAllRates()
     val savedPairsFlow: Flow<List<SavedCurrencyPairEntity>> = dao.getAllSavedPairs()
@@ -98,47 +104,48 @@ class CurrencyRepository(
     }
 
     suspend fun ensureDefaultPairsExist() = withContext(Dispatchers.IO) {
-        val count = dao.getSavedPairsCount()
-        if (count == 0) {
-            val defaults = listOf(
-                SavedCurrencyPairEntity(
-                    baseCurrency = "USD",
-                    targetCurrency = "EUR",
-                    isPinned = true,
-                    isDefaultWidgetPair = true
-                ),
-                SavedCurrencyPairEntity(
-                    baseCurrency = "GBP",
-                    targetCurrency = "USD",
-                    isPinned = true,
-                    isDefaultWidgetPair = false
-                ),
-                SavedCurrencyPairEntity(
-                    baseCurrency = "USD",
-                    targetCurrency = "JPY",
-                    isPinned = true,
-                    isDefaultWidgetPair = false
-                ),
-                SavedCurrencyPairEntity(
-                    baseCurrency = "EUR",
-                    targetCurrency = "GBP",
-                    isPinned = false,
-                    isDefaultWidgetPair = false
-                ),
-                SavedCurrencyPairEntity(
-                    baseCurrency = "USD",
-                    targetCurrency = "CAD",
-                    isPinned = false,
-                    isDefaultWidgetPair = false
-                ),
-                SavedCurrencyPairEntity(
-                    baseCurrency = "AUD",
-                    targetCurrency = "USD",
-                    isPinned = false,
-                    isDefaultWidgetPair = false
+        defaultPairsMutex.withLock {
+            dao.deleteDuplicateSavedPairs()
+            val count = dao.getSavedPairsCount()
+            if (count == 0) {
+                val defaults = listOf(
+                    SavedCurrencyPairEntity(
+                        baseCurrency = "USD",
+                        targetCurrency = "EUR",
+                        isPinned = true,
+                        isDefaultWidgetPair = true
+                    ),
+                    SavedCurrencyPairEntity(
+                        baseCurrency = "USD",
+                        targetCurrency = "MYR",
+                        isPinned = true,
+                        isDefaultWidgetPair = false
+                    ),
+                    SavedCurrencyPairEntity(
+                        baseCurrency = "USD",
+                        targetCurrency = "SGD",
+                        isPinned = true,
+                        isDefaultWidgetPair = false
+                    ),
+                    SavedCurrencyPairEntity(
+                        baseCurrency = "USD",
+                        targetCurrency = "GBP",
+                        isPinned = true,
+                        isDefaultWidgetPair = false
+                    ),
+                    SavedCurrencyPairEntity(
+                        baseCurrency = "USD",
+                        targetCurrency = "JPY",
+                        isPinned = true,
+                        isDefaultWidgetPair = false
+                    )
                 )
-            )
-            defaults.forEach { dao.insertSavedPair(it) }
+                defaults.forEach { pair ->
+                    if (dao.findSavedPair(pair.baseCurrency, pair.targetCurrency) == null) {
+                        dao.insertSavedPair(pair)
+                    }
+                }
+            }
         }
     }
 

@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppDatabase
+import com.example.data.local.PreferencesManager
 import com.example.data.model.ConversionHistoryEntity
 import com.example.data.model.ConversionUnit
 import com.example.data.model.CurrencyCatalog
@@ -42,7 +43,7 @@ data class CurrencyUiState(
     val themeMode: Int = 0,
     val themeColorId: String = "ocean",
     val customThemeColor: Int = 0xFF7C3AED.toInt(),
-    val cadenceMinutes: Int = 60,
+    val cadenceMinutes: Int = PreferencesManager.CADENCE_MANUAL,
     val decimalPlaces: Int = 2,
     val feeEnabled: Boolean = false,
     val feePercent: Double = 1.5,
@@ -140,6 +141,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             UnitsUiState(
                 selectedCategory = category,
+                categoryOrder = preferences.getUnitCategoryOrder(),
                 fromUnit = from,
                 toUnit = to
             )
@@ -492,6 +494,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             activeInputSource = ActiveInputSource.BASE,
             isAmountHighlighted = false
         )
+    }
+
+    fun setUnitCategoryOrder(order: List<UnitCategory>) {
+        val sanitized = (order.distinct() + UnitCatalog.allCategories).distinct()
+        preferences.setUnitCategoryOrder(sanitized)
+        _unitsState.value = _unitsState.value.copy(categoryOrder = sanitized)
     }
 
     fun setFromUnit(unit: ConversionUnit) {

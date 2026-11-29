@@ -55,6 +55,17 @@ interface CurrencyDao {
     @Update
     suspend fun updateSavedPair(pair: SavedCurrencyPairEntity)
 
+    @Query(
+        """
+        DELETE FROM saved_currency_pairs
+        WHERE id NOT IN (
+            SELECT MIN(id) FROM saved_currency_pairs
+            GROUP BY baseCurrency, targetCurrency
+        )
+        """
+    )
+    suspend fun deleteDuplicateSavedPairs()
+
     // --- Conversion History ---
     @Query("SELECT * FROM conversion_history ORDER BY timestamp DESC LIMIT 20")
     fun getRecentHistory(): Flow<List<ConversionHistoryEntity>>

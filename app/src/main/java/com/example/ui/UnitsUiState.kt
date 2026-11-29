@@ -6,6 +6,7 @@ import com.example.data.model.UnitCategory
 
 data class UnitsUiState(
     val selectedCategory: UnitCategory = UnitCategory.LENGTH,
+    val categoryOrder: List<UnitCategory> = UnitCatalog.allCategories,
     val fromUnit: ConversionUnit = UnitCatalog.getDefaultUnitsForCategory(UnitCategory.LENGTH).first,
     val toUnit: ConversionUnit = UnitCatalog.getDefaultUnitsForCategory(UnitCategory.LENGTH).second,
     val inputAmount: String = "1",

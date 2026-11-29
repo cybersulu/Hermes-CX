@@ -223,6 +223,7 @@ class MainActivity : ComponentActivity() {
                                 UnitsScreen(
                                     state = unitsState,
                                     onCategoryChange = viewModel::setUnitCategory,
+                                    onCategoryOrderChange = viewModel::setUnitCategoryOrder,
                                     onFromUnitChange = viewModel::setFromUnit,
                                     onToUnitChange = viewModel::setToUnit,
                                     onSwapUnits = viewModel::swapUnits,
