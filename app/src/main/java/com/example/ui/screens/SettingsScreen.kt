@@ -18,7 +18,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import android.widget.Toast
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.DarkMode
@@ -53,6 +55,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -68,6 +72,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private const val USER_MANUAL_URL = "https://hermescx.cybersulu.com/USER_MANUAL.html"
+
 @Composable
 fun SettingsScreen(
     state: CurrencyUiState,
@@ -82,12 +88,21 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     var showCustomColorDialog by remember { mutableStateOf(false) }
     var showPrivacyPolicyDialog by remember { mutableStateOf(false) }
 
+    val openUserManual: () -> Unit = {
+        try {
+            uriHandler.openUri(USER_MANUAL_URL)
+        } catch (_: Exception) {
+            Toast.makeText(context, "Unable to open browser", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     val cadenceOptions = listOf(
         PreferencesManager.CADENCE_MANUAL to "Manual Only (Save data)",
-        PreferencesManager.CADENCE_15_MIN to "Every 15 minutes",
         PreferencesManager.CADENCE_1_HOUR to "Every 1 hour (Recommended)",
         PreferencesManager.CADENCE_6_HOURS to "Every 6 hours",
         PreferencesManager.CADENCE_24_HOURS to "Daily (Every 24 hours)"
@@ -584,7 +599,60 @@ fun SettingsScreen(
             }
         }
 
-        // 5. PRIVACY POLICY CARD
+        // 5. USER MANUAL CARD
+        Card(
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .clickable { openUserManual() }
+                .testTag("card_user_manual")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "User Manual",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Read the Hermes CX guide & documentation",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                OutlinedButton(
+                    onClick = { openUserManual() },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.testTag("btn_user_manual")
+                ) {
+                    Text("Open")
+                }
+            }
+        }
+
+        // 6. PRIVACY POLICY CARD
         Card(
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -626,6 +694,7 @@ fun SettingsScreen(
                         )
                     }
                 }
+                Spacer(modifier = Modifier.width(8.dp))
                 OutlinedButton(
                     onClick = { showPrivacyPolicyDialog = true },
                     shape = RoundedCornerShape(12.dp),

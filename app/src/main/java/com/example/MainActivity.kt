@@ -204,7 +204,9 @@ class MainActivity : ComponentActivity() {
                                     onDismissSyncMessage = viewModel::dismissSyncMessage,
                                     onAmountClick = viewModel::selectBaseInput,
                                     onBaseAmountClick = viewModel::selectBaseInput,
-                                    onTargetAmountClick = viewModel::selectTargetInput
+                                    onTargetAmountClick = viewModel::selectTargetInput,
+                                    onPasteBaseAmount = viewModel::pasteBaseAmount,
+                                    onPasteTargetAmount = viewModel::pasteTargetAmount
                                 )
                             }
                             Screen.RATES -> {
@@ -229,7 +231,9 @@ class MainActivity : ComponentActivity() {
                                     onSwapUnits = viewModel::swapUnits,
                                     onKeypadPress = viewModel::appendUnitKeypad,
                                     onFromAmountClick = viewModel::selectUnitFromInput,
-                                    onToAmountClick = viewModel::selectUnitToInput
+                                    onToAmountClick = viewModel::selectUnitToInput,
+                                    onPasteFromAmount = viewModel::pasteUnitFromAmount,
+                                    onPasteToAmount = viewModel::pasteUnitToAmount
                                 )
                             }
                             Screen.SETTINGS -> {

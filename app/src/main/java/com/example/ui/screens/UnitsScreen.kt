@@ -92,6 +92,7 @@ import com.example.data.model.UnitCatalog
 import com.example.data.model.UnitCategory
 import com.example.ui.ActiveInputSource
 import com.example.ui.UnitsUiState
+import com.example.ui.components.AmountContextMenu
 import com.example.ui.components.CategoryOrderDialog
 import com.example.ui.components.KeypadView
 import com.example.ui.components.UnitSelectSheet
@@ -100,7 +101,7 @@ import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun UnitsScreen(
     state: UnitsUiState,
@@ -112,6 +113,8 @@ fun UnitsScreen(
     onKeypadPress: (String) -> Unit,
     onFromAmountClick: () -> Unit,
     onToAmountClick: () -> Unit,
+    onPasteFromAmount: (String) -> Unit = {},
+    onPasteToAmount: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -122,6 +125,8 @@ fun UnitsScreen(
     var isSelectingFrom by remember { mutableStateOf(false) }
     var isSelectingTo by remember { mutableStateOf(false) }
     var showCategoryOrderDialog by remember { mutableStateOf(false) }
+    var showFromAmountMenu by remember { mutableStateOf(false) }
+    var showToAmountMenu by remember { mutableStateOf(false) }
     var unitsSubTab by remember { mutableIntStateOf(0) } // 0 = Keypad, 1 = All Units
 
     var rotationAngle by remember { mutableFloatStateOf(0f) }
@@ -312,67 +317,84 @@ fun UnitsScreen(
 
                         Spacer(modifier = Modifier.width(rowGap))
 
-                        // From Amount Box
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = if (isFromActive) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (state.isAmountHighlighted) 0.85f else 0.45f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                            },
-                            border = if (isFromActive) {
-                                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                            } else {
-                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                            },
-                            modifier = Modifier
-                                .widthIn(max = maxAmountWidth)
-                                .heightIn(min = 72.dp)
-                                .onSizeChanged { size ->
-                                    val measuredHeight = maxOf(72.dp, with(density) { size.height.toDp() })
-                                    if (measuredHeight != fromRowHeight) {
-                                        fromRowHeight = measuredHeight
+                        // From Amount Box (Tap to edit, long-press to copy/paste)
+                        Box(modifier = Modifier.widthIn(max = maxAmountWidth)) {
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = if (isFromActive) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (state.isAmountHighlighted) 0.85f else 0.45f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                },
+                                border = if (isFromActive) {
+                                    BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                                } else {
+                                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = 72.dp)
+                                    .onSizeChanged { size ->
+                                        val measuredHeight = maxOf(72.dp, with(density) { size.height.toDp() })
+                                        if (measuredHeight != fromRowHeight) {
+                                            fromRowHeight = measuredHeight
+                                        }
                                     }
-                                }
-                                .clip(RoundedCornerShape(18.dp))
-                                .clickable {
-                                    unitsSubTab = 0
-                                    onFromAmountClick()
-                                }
-                                .testTag("from_unit_amount_box")
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.End,
-                                verticalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .combinedClickable(
+                                        onClick = {
+                                            unitsSubTab = 0
+                                            onFromAmountClick()
+                                        },
+                                        onLongClick = { showFromAmountMenu = true }
+                                    )
+                                    .testTag("from_unit_amount_box")
                             ) {
-                                AnimatedContent(
-                                    targetState = fromDisplayValue,
-                                    transitionSpec = {
-                                        slideInVertically { it / 2 } togetherWith slideOutVertically { -it / 2 }
-                                    },
-                                    label = "from_amount_text"
-                                ) { text ->
+                                Column(
+                                    horizontalAlignment = Alignment.End,
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                ) {
+                                    AnimatedContent(
+                                        targetState = fromDisplayValue,
+                                        transitionSpec = {
+                                            slideInVertically { it / 2 } togetherWith slideOutVertically { -it / 2 }
+                                        },
+                                        label = "from_amount_text"
+                                    ) { text ->
+                                        Text(
+                                            text = text,
+                                            style = MaterialTheme.typography.headlineMedium,
+                                            fontSize = fromFontSize,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isFromActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                            textAlign = TextAlign.End,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     Text(
-                                        text = text,
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        fontSize = fromFontSize,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isFromActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                        textAlign = TextAlign.End,
+                                        text = if (isFromActive) "Active • ${state.fromUnit.symbol}" else "Tap to edit • ${state.fromUnit.symbol}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isFromActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                                         maxLines = 1,
-                                        softWrap = false,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Text(
-                                    text = if (isFromActive) "Active • ${state.fromUnit.symbol}" else "Tap to edit • ${state.fromUnit.symbol}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isFromActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
                             }
+
+                            AmountContextMenu(
+                                expanded = showFromAmountMenu,
+                                onDismiss = { showFromAmountMenu = false },
+                                amountToCopy = fromDisplayValue,
+                                clipboardLabel = "${state.fromUnit.name} Amount",
+                                allowNegative = state.selectedCategory == UnitCategory.TEMPERATURE,
+                                tagPrefix = "from_unit",
+                                onPasteAmount = { pasted ->
+                                    unitsSubTab = 0
+                                    onPasteFromAmount(pasted)
+                                }
+                            )
                         }
                     }
                 }
@@ -502,67 +524,84 @@ fun UnitsScreen(
 
                         Spacer(modifier = Modifier.width(rowGap))
 
-                        // To Amount Box
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = if (isToActive) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (state.isAmountHighlighted) 0.85f else 0.45f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                            },
-                            border = if (isToActive) {
-                                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                            } else {
-                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                            },
-                            modifier = Modifier
-                                .widthIn(max = maxAmountWidth)
-                                .heightIn(min = 72.dp)
-                                .onSizeChanged { size ->
-                                    val measuredHeight = maxOf(72.dp, with(density) { size.height.toDp() })
-                                    if (measuredHeight != toRowHeight) {
-                                        toRowHeight = measuredHeight
+                        // To Amount Box (Tap to edit, long-press to copy/paste)
+                        Box(modifier = Modifier.widthIn(max = maxAmountWidth)) {
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = if (isToActive) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (state.isAmountHighlighted) 0.85f else 0.45f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                },
+                                border = if (isToActive) {
+                                    BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                                } else {
+                                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = 72.dp)
+                                    .onSizeChanged { size ->
+                                        val measuredHeight = maxOf(72.dp, with(density) { size.height.toDp() })
+                                        if (measuredHeight != toRowHeight) {
+                                            toRowHeight = measuredHeight
+                                        }
                                     }
-                                }
-                                .clip(RoundedCornerShape(18.dp))
-                                .clickable {
-                                    unitsSubTab = 0
-                                    onToAmountClick()
-                                }
-                                .testTag("to_unit_amount_box")
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.End,
-                                verticalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .combinedClickable(
+                                        onClick = {
+                                            unitsSubTab = 0
+                                            onToAmountClick()
+                                        },
+                                        onLongClick = { showToAmountMenu = true }
+                                    )
+                                    .testTag("to_unit_amount_box")
                             ) {
-                                AnimatedContent(
-                                    targetState = toDisplayValue,
-                                    transitionSpec = {
-                                        slideInVertically { it / 2 } togetherWith slideOutVertically { -it / 2 }
-                                    },
-                                    label = "to_amount_text"
-                                ) { text ->
+                                Column(
+                                    horizontalAlignment = Alignment.End,
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                ) {
+                                    AnimatedContent(
+                                        targetState = toDisplayValue,
+                                        transitionSpec = {
+                                            slideInVertically { it / 2 } togetherWith slideOutVertically { -it / 2 }
+                                        },
+                                        label = "to_amount_text"
+                                    ) { text ->
+                                        Text(
+                                            text = text,
+                                            style = MaterialTheme.typography.headlineMedium,
+                                            fontSize = toFontSize,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isToActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                            textAlign = TextAlign.End,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     Text(
-                                        text = text,
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        fontSize = toFontSize,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isToActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                        textAlign = TextAlign.End,
+                                        text = if (isToActive) "Active • ${state.toUnit.symbol}" else "Tap to edit • ${state.toUnit.symbol}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isToActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                                         maxLines = 1,
-                                        softWrap = false,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Text(
-                                    text = if (isToActive) "Active • ${state.toUnit.symbol}" else "Tap to edit • ${state.toUnit.symbol}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isToActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
                             }
+
+                            AmountContextMenu(
+                                expanded = showToAmountMenu,
+                                onDismiss = { showToAmountMenu = false },
+                                amountToCopy = toDisplayValue,
+                                clipboardLabel = "${state.toUnit.name} Amount",
+                                allowNegative = state.selectedCategory == UnitCategory.TEMPERATURE,
+                                tagPrefix = "to_unit",
+                                onPasteAmount = { pasted ->
+                                    unitsSubTab = 0
+                                    onPasteToAmount(pasted)
+                                }
+                            )
                         }
                     }
                 }

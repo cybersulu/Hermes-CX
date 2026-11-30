@@ -93,6 +93,8 @@ fun CurrencyScreen(
     onAmountClick: () -> Unit = {},
     onBaseAmountClick: () -> Unit = onAmountClick,
     onTargetAmountClick: () -> Unit = {},
+    onPasteBaseAmount: (String) -> Unit = {},
+    onPasteTargetAmount: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -145,6 +147,14 @@ fun CurrencyScreen(
                 onTargetAmountClick = {
                     calculatorSubTab = 0
                     onTargetAmountClick()
+                },
+                onPasteBaseAmount = { pasted ->
+                    calculatorSubTab = 0
+                    onPasteBaseAmount(pasted)
+                },
+                onPasteTargetAmount = { pasted ->
+                    calculatorSubTab = 0
+                    onPasteTargetAmount(pasted)
                 },
                 onSyncRates = onSyncRates
             )

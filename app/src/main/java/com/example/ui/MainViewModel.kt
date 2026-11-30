@@ -268,9 +268,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val cleaned = amount.filter { it.isDigit() || it == '.' }
         // Prevent multiple decimal points
         if (cleaned.count { it == '.' } > 1) return
-        // Max 10 digits
+        // Max 12 chars
         if (cleaned.length > 12) return
         _uiState.value = _uiState.value.copy(inputAmount = cleaned, isAmountHighlighted = false)
+    }
+
+    fun pasteBaseAmount(amount: String) {
+        if (amount.isBlank()) return
+        _uiState.value = _uiState.value.copy(
+            activeInputSource = ActiveInputSource.BASE,
+            inputAmount = amount,
+            isAmountHighlighted = false
+        )
+    }
+
+    fun pasteTargetAmount(amount: String) {
+        if (amount.isBlank()) return
+        _uiState.value = _uiState.value.copy(
+            activeInputSource = ActiveInputSource.TARGET,
+            inputAmount = amount,
+            isAmountHighlighted = false
+        )
     }
 
     fun highlightInputAmount() {
@@ -560,6 +578,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    fun pasteUnitFromAmount(amount: String) {
+        if (amount.isBlank()) return
+        _unitsState.value = _unitsState.value.copy(
+            activeInputSource = ActiveInputSource.BASE,
+            inputAmount = amount,
+            isAmountHighlighted = false
+        )
+    }
+
+    fun pasteUnitToAmount(amount: String) {
+        if (amount.isBlank()) return
+        _unitsState.value = _unitsState.value.copy(
+            activeInputSource = ActiveInputSource.TARGET,
+            inputAmount = amount,
+            isAmountHighlighted = false
+        )
+    }
+
     fun appendUnitKeypad(char: String) {
         val isHighlighted = _unitsState.value.isAmountHighlighted
         val current = _unitsState.value.inputAmount
@@ -582,7 +618,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         when (char) {
             "C" -> _unitsState.value = _unitsState.value.copy(inputAmount = "0")
             "DEL" -> {
-                val next = if (current.length <= 1) "0" else current.dropLast(1)
+                val next = if (current.length <= 1 || (current.length == 2 && current.startsWith("-"))) {
+                    "0"
+                } else {
+                    current.dropLast(1)
+                }
                 _unitsState.value = _unitsState.value.copy(inputAmount = next)
             }
             "." -> {

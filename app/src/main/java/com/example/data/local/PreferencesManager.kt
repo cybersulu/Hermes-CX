@@ -35,7 +35,6 @@ class PreferencesManager(context: Context) {
         val DEFAULT_PINNED_CURRENCIES = setOf("USD", "EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "CNY")
 
         const val CADENCE_MANUAL = 0
-        const val CADENCE_15_MIN = 15
         const val CADENCE_1_HOUR = 60
         const val CADENCE_6_HOURS = 360
         const val CADENCE_24_HOURS = 1440
@@ -79,7 +78,13 @@ class PreferencesManager(context: Context) {
     private val _feeEnabledFlow = MutableStateFlow(isFeeEnabled())
     val feeEnabledFlow: StateFlow<Boolean> = _feeEnabledFlow.asStateFlow()
 
-    fun getCadenceMinutes(): Int = prefs.getInt(KEY_CADENCE_MINUTES, CADENCE_MANUAL)
+    fun getCadenceMinutes(): Int {
+        return when (val saved = prefs.getInt(KEY_CADENCE_MINUTES, CADENCE_MANUAL)) {
+            CADENCE_MANUAL, CADENCE_1_HOUR, CADENCE_6_HOURS, CADENCE_24_HOURS -> saved
+            15 -> CADENCE_1_HOUR
+            else -> CADENCE_MANUAL
+        }
+    }
 
     fun setCadenceMinutes(minutes: Int) {
         prefs.edit().putInt(KEY_CADENCE_MINUTES, minutes).apply()
