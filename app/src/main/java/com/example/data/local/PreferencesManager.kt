@@ -30,6 +30,7 @@ class PreferencesManager(context: Context) {
         const val KEY_FEE_PERCENT = "fee_percent"
         const val KEY_FEE_ENABLED = "fee_enabled"
         const val KEY_LAST_SYNC_TIME = "last_sync_time"
+        const val KEY_FOLDABLE_KEYPAD_ON_RIGHT = "foldable_keypad_on_right"
 
         const val KEY_PINNED_CURRENCIES = "pinned_currencies"
         val DEFAULT_PINNED_CURRENCIES = setOf("USD", "EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "CNY")
@@ -214,5 +215,11 @@ class PreferencesManager(context: Context) {
 
     fun setLastSyncTime(timestamp: Long) {
         prefs.edit().putLong(KEY_LAST_SYNC_TIME, timestamp).apply()
+    }
+
+    fun isFoldableKeypadOnRight(): Boolean = prefs.getBoolean(KEY_FOLDABLE_KEYPAD_ON_RIGHT, false)
+
+    fun setFoldableKeypadOnRight(onRight: Boolean) {
+        prefs.edit().putBoolean(KEY_FOLDABLE_KEYPAD_ON_RIGHT, onRight).apply()
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -43,6 +44,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,10 +66,14 @@ import com.example.data.model.CurrencyCatalog
 import com.example.data.model.SavedCurrencyPairEntity
 import com.example.ui.ActiveInputSource
 import com.example.ui.CurrencyUiState
+import com.example.ui.components.AdaptiveBottomKeypadSection
 import com.example.ui.components.CurrencySelectSheet
+import com.example.ui.components.FoldableCompareHeader
+import com.example.ui.components.FoldableSplitLayout
 import com.example.ui.components.KeypadView
 import com.example.ui.components.MultiCompareSection
 import com.example.ui.components.RateDisplayCard
+import com.example.ui.components.isFoldableSplitScreen
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -95,13 +101,15 @@ fun CurrencyScreen(
     onTargetAmountClick: () -> Unit = {},
     onPasteBaseAmount: (String) -> Unit = {},
     onPasteTargetAmount: (String) -> Unit = {},
+    isFoldableKeypadOnRight: Boolean = false,
+    onToggleFoldablePanes: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val coroutineScope = rememberCoroutineScope()
     var isSelectingBase by remember { mutableStateOf(false) }
     var isSelectingTarget by remember { mutableStateOf(false) }
-    var calculatorSubTab by remember { mutableIntStateOf(0) } // 0 = Keypad, 1 = Multi-Compare
+    var calculatorSubTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Keypad, 1 = Multi-Compare
 
     // Edit favorite pair state
     var pairToEdit by remember { mutableStateOf<SavedCurrencyPairEntity?>(null) }
@@ -117,117 +125,202 @@ fun CurrencyScreen(
         timeFormatter.format(Date(state.lastUpdatedMillis))
     }
 
-    PullToRefreshBox(
-        isRefreshing = state.isSyncing,
-        onRefresh = onSyncRates,
-        modifier = modifier.fillMaxSize()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val useFoldableSplit = isFoldableSplitScreen(maxWidth = maxWidth, maxHeight = maxHeight)
+
+        PullToRefreshBox(
+            isRefreshing = state.isSyncing,
+            onRefresh = onSyncRates,
+            modifier = Modifier.fillMaxSize()
         ) {
-            // Hero Rate Card - Non-scrolling
-            RateDisplayCard(
-                state = state,
-                onBaseClick = {
-                    isSelectingBase = true
-                    coroutineScope.launch { sheetState.show() }
-                },
-                onTargetClick = {
-                    isSelectingTarget = true
-                    coroutineScope.launch { sheetState.show() }
-                },
-                onSwap = onSwap,
-                onToggleSave = onToggleSavePair,
-                onBaseAmountClick = {
-                    calculatorSubTab = 0
-                    onBaseAmountClick()
-                },
-                onTargetAmountClick = {
-                    calculatorSubTab = 0
-                    onTargetAmountClick()
-                },
-                onPasteBaseAmount = { pasted ->
-                    calculatorSubTab = 0
-                    onPasteBaseAmount(pasted)
-                },
-                onPasteTargetAmount = { pasted ->
-                    calculatorSubTab = 0
-                    onPasteTargetAmount(pasted)
-                },
-                onSyncRates = onSyncRates
-            )
+            if (useFoldableSplit) {
+                val enteredAmountStr = state.inputAmount.ifEmpty { "0" }
+                val enteredCurrencyCode = state.enteredCurrency
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Sub Tab Row: Keypad vs Compare - Non-scrolling
-            PrimaryTabRow(
-                selectedTabIndex = calculatorSubTab,
-                containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
-            ) {
-                Tab(
-                    selected = calculatorSubTab == 0,
-                    onClick = { calculatorSubTab = 0 },
-                    text = { Text("Keypad", fontWeight = FontWeight.SemiBold) },
-                    modifier = Modifier.testTag("tab_keypad")
-                )
-                Tab(
-                    selected = calculatorSubTab == 1,
-                    onClick = { calculatorSubTab = 1 },
-                    text = { Text("Compare", fontWeight = FontWeight.SemiBold) },
-                    modifier = Modifier.testTag("tab_compare")
-                )
-            }
-
-            // Only the Compare sub-tab is scrollable
-            if (calculatorSubTab == 1) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Column(
+                FoldableSplitLayout(
+                    isKeypadOnRight = isFoldableKeypadOnRight,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    MultiCompareSection(
-                        state = state,
-                        onSelectTarget = { code ->
-                            if (state.activeInputSource == ActiveInputSource.BASE) {
-                                onTargetCurrencyChange(code)
-                            } else {
-                                onBaseCurrencyChange(code)
-                            }
-                            calculatorSubTab = 0
+                        .fillMaxSize()
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp),
+                    keypadPane = {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            RateDisplayCard(
+                                state = state,
+                                onBaseClick = {
+                                    isSelectingBase = true
+                                    coroutineScope.launch { sheetState.show() }
+                                },
+                                onTargetClick = {
+                                    isSelectingTarget = true
+                                    coroutineScope.launch { sheetState.show() }
+                                },
+                                onSwap = onSwap,
+                                onToggleSave = onToggleSavePair,
+                                onBaseAmountClick = onBaseAmountClick,
+                                onTargetAmountClick = onTargetAmountClick,
+                                onPasteBaseAmount = onPasteBaseAmount,
+                                onPasteTargetAmount = onPasteTargetAmount,
+                                onSyncRates = onSyncRates
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            AdaptiveBottomKeypadSection(
+                                hasStrip = state.savedPairs.isNotEmpty(),
+                                stripContent = {
+                                    FavoritePairsSelectorStrip(
+                                        savedPairs = state.savedPairs,
+                                        currentBase = state.baseCurrency,
+                                        currentTarget = state.targetCurrency,
+                                        onSelectPair = onSelectPair,
+                                        onLongClickPair = { pair ->
+                                            pairToEdit = pair
+                                            editBase = pair.baseCurrency
+                                            editTarget = pair.targetCurrency
+                                        }
+                                    )
+                                },
+                                onKeyPress = onKeypadPress
+                            )
                         }
-                    )
-                }
-            } else {
-                // Keypad sub-tab: anchored to bottom without scrolling
-                Spacer(modifier = Modifier.weight(1f))
-                // Favorite currency pairs selector strip just above the number keypad (limited to 5 pairs)
-                FavoritePairsSelectorStrip(
-                    savedPairs = state.savedPairs,
-                    currentBase = state.baseCurrency,
-                    currentTarget = state.targetCurrency,
-                    onSelectPair = onSelectPair,
-                    onLongClickPair = { pair ->
-                        pairToEdit = pair
-                        editBase = pair.baseCurrency
-                        editTarget = pair.targetCurrency
+                    },
+                    comparePane = {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            FoldableCompareHeader(
+                                title = "Compare",
+                                subtitle = "$enteredAmountStr $enteredCurrencyCode • Pinned currencies",
+                                isKeypadOnRight = isFoldableKeypadOnRight,
+                                onSwapSides = onToggleFoldablePanes,
+                                tagPrefix = "currency"
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .verticalScroll(rememberScrollState())
+                            ) {
+                                MultiCompareSection(
+                                    state = state,
+                                    showHeader = false,
+                                    onSelectTarget = { code ->
+                                        if (state.activeInputSource == ActiveInputSource.BASE) {
+                                            onTargetCurrencyChange(code)
+                                        } else {
+                                            onBaseCurrencyChange(code)
+                                        }
+                                    }
+                                )
+                            }
+                        }
                     }
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                KeypadView(
-                    onKeyPress = onKeypadPress,
-                    modifier = Modifier.fillMaxWidth()
-                )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)
+                ) {
+                    // Hero Rate Card - Non-scrolling
+                    RateDisplayCard(
+                        state = state,
+                        onBaseClick = {
+                            isSelectingBase = true
+                            coroutineScope.launch { sheetState.show() }
+                        },
+                        onTargetClick = {
+                            isSelectingTarget = true
+                            coroutineScope.launch { sheetState.show() }
+                        },
+                        onSwap = onSwap,
+                        onToggleSave = onToggleSavePair,
+                        onBaseAmountClick = {
+                            calculatorSubTab = 0
+                            onBaseAmountClick()
+                        },
+                        onTargetAmountClick = {
+                            calculatorSubTab = 0
+                            onTargetAmountClick()
+                        },
+                        onPasteBaseAmount = { pasted ->
+                            calculatorSubTab = 0
+                            onPasteBaseAmount(pasted)
+                        },
+                        onPasteTargetAmount = { pasted ->
+                            calculatorSubTab = 0
+                            onPasteTargetAmount(pasted)
+                        },
+                        onSyncRates = onSyncRates
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Sub Tab Row: Keypad vs Compare - Non-scrolling
+                    PrimaryTabRow(
+                        selectedTabIndex = calculatorSubTab,
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                    ) {
+                        Tab(
+                            selected = calculatorSubTab == 0,
+                            onClick = { calculatorSubTab = 0 },
+                            text = { Text("Keypad", fontWeight = FontWeight.SemiBold) },
+                            modifier = Modifier.testTag("tab_keypad")
+                        )
+                        Tab(
+                            selected = calculatorSubTab == 1,
+                            onClick = { calculatorSubTab = 1 },
+                            text = { Text("Compare", fontWeight = FontWeight.SemiBold) },
+                            modifier = Modifier.testTag("tab_compare")
+                        )
+                    }
+
+                    // Only the Compare sub-tab is scrollable
+                    if (calculatorSubTab == 1) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            MultiCompareSection(
+                                state = state,
+                                onSelectTarget = { code ->
+                                    if (state.activeInputSource == ActiveInputSource.BASE) {
+                                        onTargetCurrencyChange(code)
+                                    } else {
+                                        onBaseCurrencyChange(code)
+                                    }
+                                    calculatorSubTab = 0
+                                }
+                            )
+                        }
+                    } else {
+                        // Keypad sub-tab: anchored to bottom without scrolling
+                        Spacer(modifier = Modifier.weight(1f))
+                        // Favorite currency pairs selector strip just above the number keypad (limited to 5 pairs)
+                        FavoritePairsSelectorStrip(
+                            savedPairs = state.savedPairs,
+                            currentBase = state.baseCurrency,
+                            currentTarget = state.targetCurrency,
+                            onSelectPair = onSelectPair,
+                            onLongClickPair = { pair ->
+                                pairToEdit = pair
+                                editBase = pair.baseCurrency
+                                editTarget = pair.targetCurrency
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        KeypadView(
+                            onKeyPress = onKeypadPress,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
             }
-        }
 
         // Base Currency Selector Sheet
         if (isSelectingBase) {
@@ -384,6 +477,7 @@ fun CurrencyScreen(
                     coroutineScope.launch { editSheetState.hide() }
                 }
             )
+        }
         }
     }
 }

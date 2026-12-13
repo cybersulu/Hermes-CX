@@ -85,6 +85,7 @@ fun SettingsScreen(
     onFeeToggle: (Boolean) -> Unit,
     onFeePercentChange: (Double) -> Unit,
     onForceSync: () -> Unit,
+    onFoldableKeypadSideChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
@@ -381,6 +382,45 @@ fun SettingsScreen(
                             shape = RoundedCornerShape(12.dp)
                         )
                     }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Foldable Split-Screen Layout (Keypad Left vs Keypad Right)
+                Text(
+                    text = "Foldable Inner Screen Layout",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "Choose which side shows the Keypad and Compare panes",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.outline
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    FilterChip(
+                        selected = !state.isFoldableKeypadOnRight,
+                        onClick = { onFoldableKeypadSideChange(false) },
+                        label = { Text("Keypad Left • Compare Right") },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("foldable_chip_keypad_left"),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    FilterChip(
+                        selected = state.isFoldableKeypadOnRight,
+                        onClick = { onFoldableKeypadSideChange(true) },
+                        label = { Text("Compare Left • Keypad Right") },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("foldable_chip_keypad_right"),
+                        shape = RoundedCornerShape(12.dp)
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))

@@ -72,6 +72,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,10 +93,14 @@ import com.example.data.model.UnitCatalog
 import com.example.data.model.UnitCategory
 import com.example.ui.ActiveInputSource
 import com.example.ui.UnitsUiState
+import com.example.ui.components.AdaptiveBottomKeypadSection
 import com.example.ui.components.AmountContextMenu
 import com.example.ui.components.CategoryOrderDialog
+import com.example.ui.components.FoldableCompareHeader
+import com.example.ui.components.FoldableSplitLayout
 import com.example.ui.components.KeypadView
 import com.example.ui.components.UnitSelectSheet
+import com.example.ui.components.isFoldableSplitScreen
 import kotlinx.coroutines.launch
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
@@ -115,26 +120,17 @@ fun UnitsScreen(
     onToAmountClick: () -> Unit,
     onPasteFromAmount: (String) -> Unit = {},
     onPasteToAmount: (String) -> Unit = {},
+    isFoldableKeypadOnRight: Boolean = false,
+    onToggleFoldablePanes: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var isSelectingFrom by remember { mutableStateOf(false) }
     var isSelectingTo by remember { mutableStateOf(false) }
     var showCategoryOrderDialog by remember { mutableStateOf(false) }
-    var showFromAmountMenu by remember { mutableStateOf(false) }
-    var showToAmountMenu by remember { mutableStateOf(false) }
-    var unitsSubTab by remember { mutableIntStateOf(0) } // 0 = Keypad, 1 = All Units
-
-    var rotationAngle by remember { mutableFloatStateOf(0f) }
-    val animatedRotation by animateFloatAsState(
-        targetValue = rotationAngle,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
-        label = "unit_swap_rotation"
-    )
+    var unitsSubTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Keypad, 1 = All Units
 
     val formatter = remember {
         DecimalFormat("#,##0.####", DecimalFormatSymbols(Locale.US)).apply {
@@ -142,17 +138,255 @@ fun UnitsScreen(
         }
     }
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)
             .testTag("units_screen")
     ) {
-        // HERO UNIT CONVERSION CARD - Non-scrolling
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("unit_conversion_card"),
+        val useFoldableSplit = isFoldableSplitScreen(maxWidth = maxWidth, maxHeight = maxHeight)
+
+        if (useFoldableSplit) {
+            FoldableSplitLayout(
+                isKeypadOnRight = isFoldableKeypadOnRight,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp),
+                keypadPane = {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        UnitConversionCard(
+                            state = state,
+                            formatter = formatter,
+                            onSelectFromUnit = {
+                                isSelectingFrom = true
+                                coroutineScope.launch { sheetState.show() }
+                            },
+                            onSelectToUnit = {
+                                isSelectingTo = true
+                                coroutineScope.launch { sheetState.show() }
+                            },
+                            onSwapUnits = onSwapUnits,
+                            onFromAmountClick = onFromAmountClick,
+                            onToAmountClick = onToAmountClick,
+                            onPasteFromAmount = onPasteFromAmount,
+                            onPasteToAmount = onPasteToAmount
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        AdaptiveBottomKeypadSection(
+                            hasStrip = true,
+                            stripContent = {
+                                UnitCategorySelectorStrip(
+                                    categories = state.categoryOrder,
+                                    selectedCategory = state.selectedCategory,
+                                    onCategoryChange = onCategoryChange,
+                                    onLongClickCategory = { showCategoryOrderDialog = true }
+                                )
+                            },
+                            onKeyPress = onKeypadPress
+                        )
+                    }
+                },
+                comparePane = {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        FoldableCompareHeader(
+                            title = "Compare",
+                            subtitle = "${formatter.format(state.numericFromAmount)} ${state.fromUnit.symbol} • ${state.selectedCategory.displayName}",
+                            isKeypadOnRight = isFoldableKeypadOnRight,
+                            onSwapSides = onToggleFoldablePanes,
+                            tagPrefix = "units"
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        UnitsComparisonList(
+                            state = state,
+                            formatter = formatter,
+                            onSelectTargetUnit = { unit ->
+                                onToUnitChange(unit)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        )
+                    }
+                }
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)
+            ) {
+                UnitConversionCard(
+                    state = state,
+                    formatter = formatter,
+                    onSelectFromUnit = {
+                        isSelectingFrom = true
+                        coroutineScope.launch { sheetState.show() }
+                    },
+                    onSelectToUnit = {
+                        isSelectingTo = true
+                        coroutineScope.launch { sheetState.show() }
+                    },
+                    onSwapUnits = onSwapUnits,
+                    onFromAmountClick = {
+                        unitsSubTab = 0
+                        onFromAmountClick()
+                    },
+                    onToAmountClick = {
+                        unitsSubTab = 0
+                        onToAmountClick()
+                    },
+                    onPasteFromAmount = { pasted ->
+                        unitsSubTab = 0
+                        onPasteFromAmount(pasted)
+                    },
+                    onPasteToAmount = { pasted ->
+                        unitsSubTab = 0
+                        onPasteToAmount(pasted)
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // SUB TABS: KEYPAD VS ALL UNITS COMPARISON
+                PrimaryTabRow(
+                    selectedTabIndex = unitsSubTab,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                ) {
+                    Tab(
+                        selected = unitsSubTab == 0,
+                        onClick = { unitsSubTab = 0 },
+                        text = { Text("Keypad", fontWeight = FontWeight.SemiBold) },
+                        modifier = Modifier.testTag("tab_unit_keypad")
+                    )
+                    Tab(
+                        selected = unitsSubTab == 1,
+                        onClick = { unitsSubTab = 1 },
+                        text = { Text("Compare", fontWeight = FontWeight.SemiBold) },
+                        modifier = Modifier.testTag("tab_unit_compare")
+                    )
+                }
+
+                if (unitsSubTab == 1) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    UnitsComparisonList(
+                        state = state,
+                        formatter = formatter,
+                        onSelectTargetUnit = { unit ->
+                            onToUnitChange(unit)
+                            unitsSubTab = 0
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
+                }
+
+                // Keypad area anchored consistently at the bottom
+                if (unitsSubTab == 0) {
+                    Spacer(modifier = Modifier.weight(1f))
+                    UnitCategorySelectorStrip(
+                        categories = state.categoryOrder,
+                        selectedCategory = state.selectedCategory,
+                        onCategoryChange = onCategoryChange,
+                        onLongClickCategory = { showCategoryOrderDialog = true }
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    KeypadView(
+                        onKeyPress = onKeypadPress,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+
+    // FROM UNIT SELECT SHEET
+    if (isSelectingFrom) {
+        UnitSelectSheet(
+            sheetState = sheetState,
+            title = "Select Source Unit",
+            category = state.selectedCategory,
+            selectedUnitId = state.fromUnit.id,
+            onDismiss = {
+                isSelectingFrom = false
+                coroutineScope.launch { sheetState.hide() }
+            },
+            onUnitSelected = { unit ->
+                onFromUnitChange(unit)
+                isSelectingFrom = false
+                coroutineScope.launch { sheetState.hide() }
+            }
+        )
+    }
+
+    // TO UNIT SELECT SHEET
+    if (isSelectingTo) {
+        UnitSelectSheet(
+            sheetState = sheetState,
+            title = "Select Target Unit",
+            category = state.selectedCategory,
+            selectedUnitId = state.toUnit.id,
+            onDismiss = {
+                isSelectingTo = false
+                coroutineScope.launch { sheetState.hide() }
+            },
+            onUnitSelected = { unit ->
+                onToUnitChange(unit)
+                isSelectingTo = false
+                coroutineScope.launch { sheetState.hide() }
+            }
+        )
+    }
+
+    // REORDER CATEGORIES DIALOG
+    if (showCategoryOrderDialog) {
+        CategoryOrderDialog(
+            currentOrder = state.categoryOrder,
+            selectedCategory = state.selectedCategory,
+            iconForCategory = ::getCategoryIcon,
+            onDismiss = { showCategoryOrderDialog = false },
+            onSaveOrder = { newOrder ->
+                onCategoryOrderChange(newOrder)
+                showCategoryOrderDialog = false
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun UnitConversionCard(
+    state: UnitsUiState,
+    formatter: DecimalFormat,
+    onSelectFromUnit: () -> Unit,
+    onSelectToUnit: () -> Unit,
+    onSwapUnits: () -> Unit,
+    onFromAmountClick: () -> Unit,
+    onToAmountClick: () -> Unit,
+    onPasteFromAmount: (String) -> Unit,
+    onPasteToAmount: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    var showFromAmountMenu by remember { mutableStateOf(false) }
+    var showToAmountMenu by remember { mutableStateOf(false) }
+    var rotationAngle by remember { mutableFloatStateOf(0f) }
+    val animatedRotation by animateFloatAsState(
+        targetValue = rotationAngle,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
+        label = "unit_swap_rotation"
+    )
+
+    // HERO UNIT CONVERSION CARD - Non-scrolling
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("unit_conversion_card"),
             shape = RoundedCornerShape(28.dp),
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surface
@@ -261,10 +495,7 @@ fun UnitsScreen(
                                 .weight(1f, fill = false)
                                 .heightIn(min = fromRowHeight)
                                 .clip(RoundedCornerShape(18.dp))
-                                .clickable {
-                                    isSelectingFrom = true
-                                    coroutineScope.launch { sheetState.show() }
-                                }
+                                .clickable(onClick = onSelectFromUnit)
                                 .testTag("from_unit_selector")
                         ) {
                             Row(
@@ -341,10 +572,7 @@ fun UnitsScreen(
                                     }
                                     .clip(RoundedCornerShape(18.dp))
                                     .combinedClickable(
-                                        onClick = {
-                                            unitsSubTab = 0
-                                            onFromAmountClick()
-                                        },
+                                        onClick = onFromAmountClick,
                                         onLongClick = { showFromAmountMenu = true }
                                     )
                                     .testTag("from_unit_amount_box")
@@ -390,10 +618,7 @@ fun UnitsScreen(
                                 clipboardLabel = "${state.fromUnit.name} Amount",
                                 allowNegative = state.selectedCategory == UnitCategory.TEMPERATURE,
                                 tagPrefix = "from_unit",
-                                onPasteAmount = { pasted ->
-                                    unitsSubTab = 0
-                                    onPasteFromAmount(pasted)
-                                }
+                                onPasteAmount = onPasteFromAmount
                             )
                         }
                     }
@@ -468,10 +693,7 @@ fun UnitsScreen(
                                 .weight(1f, fill = false)
                                 .heightIn(min = toRowHeight)
                                 .clip(RoundedCornerShape(18.dp))
-                                .clickable {
-                                    isSelectingTo = true
-                                    coroutineScope.launch { sheetState.show() }
-                                }
+                                .clickable(onClick = onSelectToUnit)
                                 .testTag("to_unit_selector")
                         ) {
                             Row(
@@ -548,10 +770,7 @@ fun UnitsScreen(
                                     }
                                     .clip(RoundedCornerShape(18.dp))
                                     .combinedClickable(
-                                        onClick = {
-                                            unitsSubTab = 0
-                                            onToAmountClick()
-                                        },
+                                        onClick = onToAmountClick,
                                         onLongClick = { showToAmountMenu = true }
                                     )
                                     .testTag("to_unit_amount_box")
@@ -597,191 +816,93 @@ fun UnitsScreen(
                                 clipboardLabel = "${state.toUnit.name} Amount",
                                 allowNegative = state.selectedCategory == UnitCategory.TEMPERATURE,
                                 tagPrefix = "to_unit",
-                                onPasteAmount = { pasted ->
-                                    unitsSubTab = 0
-                                    onPasteToAmount(pasted)
-                                }
+                                onPasteAmount = onPasteToAmount
                             )
                         }
                     }
                 }
             }
         }
+}
 
-        Spacer(modifier = Modifier.height(10.dp))
+@Composable
+private fun UnitsComparisonList(
+    state: UnitsUiState,
+    formatter: DecimalFormat,
+    onSelectTargetUnit: (ConversionUnit) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .testTag("all_units_comparison_list"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        state.liveComparisons.forEach { (unit, convertedVal) ->
+            val isCurrentTarget = unit.id == state.toUnit.id
+            val isCurrentFrom = unit.id == state.fromUnit.id
 
-        // SUB TABS: KEYPAD VS ALL UNITS COMPARISON
-        PrimaryTabRow(
-            selectedTabIndex = unitsSubTab,
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
-        ) {
-            Tab(
-                selected = unitsSubTab == 0,
-                onClick = { unitsSubTab = 0 },
-                text = { Text("Keypad", fontWeight = FontWeight.SemiBold) },
-                modifier = Modifier.testTag("tab_unit_keypad")
-            )
-            Tab(
-                selected = unitsSubTab == 1,
-                onClick = { unitsSubTab = 1 },
-                text = { Text("Compare", fontWeight = FontWeight.SemiBold) },
-                modifier = Modifier.testTag("tab_unit_compare")
-            )
-        }
-
-        if (unitsSubTab == 1) {
-            Spacer(modifier = Modifier.height(10.dp))
-            // ALL UNITS LIST - only this sub-tab is scrollable
-            Column(
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = if (isCurrentTarget) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                },
+                border = BorderStroke(
+                    1.dp,
+                    if (isCurrentTarget) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .testTag("all_units_comparison_list"),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                    state.liveComparisons.forEach { (unit, convertedVal) ->
-                        val isCurrentTarget = unit.id == state.toUnit.id
-                        val isCurrentFrom = unit.id == state.fromUnit.id
-
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (isCurrentTarget) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                            },
-                            border = BorderStroke(
-                                1.dp,
-                                if (isCurrentTarget) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable {
-                                    if (!isCurrentFrom) {
-                                        onToUnitChange(unit)
-                                        unitsSubTab = 0
-                                    }
-                                }
-                                .testTag("compare_item_${unit.id}")
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = unit.name,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = if (isCurrentFrom) "Input Unit" else if (isCurrentTarget) "Target Unit" else "Tap to set as target",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isCurrentTarget || isCurrentFrom) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                                    )
-                                }
-
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = formatter.format(convertedVal),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = unit.symbol,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable {
+                        if (!isCurrentFrom) {
+                            onSelectTargetUnit(unit)
                         }
                     }
+                    .testTag("compare_item_${unit.id}")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = unit.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (isCurrentFrom) "Input Unit" else if (isCurrentTarget) "Target Unit" else "Tap to set as target",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isCurrentTarget || isCurrentFrom) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                        )
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = formatter.format(convertedVal),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = unit.symbol,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
+            }
         }
-
-        // Keypad area anchored consistently at the bottom
-        if (unitsSubTab == 0) {
-            Spacer(modifier = Modifier.weight(1f))
-            // Unit category selector strip just above the number keypad
-            UnitCategorySelectorStrip(
-                categories = state.categoryOrder,
-                selectedCategory = state.selectedCategory,
-                onCategoryChange = onCategoryChange,
-                onLongClickCategory = { showCategoryOrderDialog = true }
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            KeypadView(
-                onKeyPress = onKeypadPress,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-    }
-
-    // FROM UNIT SELECT SHEET
-    if (isSelectingFrom) {
-        UnitSelectSheet(
-            sheetState = sheetState,
-            title = "Select Source Unit",
-            category = state.selectedCategory,
-            selectedUnitId = state.fromUnit.id,
-            onDismiss = {
-                isSelectingFrom = false
-                coroutineScope.launch { sheetState.hide() }
-            },
-            onUnitSelected = { unit ->
-                onFromUnitChange(unit)
-                isSelectingFrom = false
-                coroutineScope.launch { sheetState.hide() }
-            }
-        )
-    }
-
-    // TO UNIT SELECT SHEET
-    if (isSelectingTo) {
-        UnitSelectSheet(
-            sheetState = sheetState,
-            title = "Select Target Unit",
-            category = state.selectedCategory,
-            selectedUnitId = state.toUnit.id,
-            onDismiss = {
-                isSelectingTo = false
-                coroutineScope.launch { sheetState.hide() }
-            },
-            onUnitSelected = { unit ->
-                onToUnitChange(unit)
-                isSelectingTo = false
-                coroutineScope.launch { sheetState.hide() }
-            }
-        )
-    }
-
-    // REORDER CATEGORIES DIALOG
-    if (showCategoryOrderDialog) {
-        CategoryOrderDialog(
-            currentOrder = state.categoryOrder,
-            selectedCategory = state.selectedCategory,
-            iconForCategory = ::getCategoryIcon,
-            onDismiss = { showCategoryOrderDialog = false },
-            onSaveOrder = { newOrder ->
-                onCategoryOrderChange(newOrder)
-                showCategoryOrderDialog = false
-            }
-        )
     }
 }
 

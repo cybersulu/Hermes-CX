@@ -42,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -131,7 +132,7 @@ class MainActivity : ComponentActivity() {
                 themeColorId = uiState.themeColorId,
                 customThemeColor = uiState.customThemeColor
             ) {
-                var currentScreenIndex by remember { mutableIntStateOf(0) }
+                var currentScreenIndex by rememberSaveable { mutableIntStateOf(0) }
 
                 // BackHandler returns to Currency screen if on another tab
                 if (currentScreenIndex != 0) {
@@ -206,7 +207,9 @@ class MainActivity : ComponentActivity() {
                                     onBaseAmountClick = viewModel::selectBaseInput,
                                     onTargetAmountClick = viewModel::selectTargetInput,
                                     onPasteBaseAmount = viewModel::pasteBaseAmount,
-                                    onPasteTargetAmount = viewModel::pasteTargetAmount
+                                    onPasteTargetAmount = viewModel::pasteTargetAmount,
+                                    isFoldableKeypadOnRight = uiState.isFoldableKeypadOnRight,
+                                    onToggleFoldablePanes = viewModel::toggleFoldablePaneOrder
                                 )
                             }
                             Screen.RATES -> {
@@ -233,7 +236,9 @@ class MainActivity : ComponentActivity() {
                                     onFromAmountClick = viewModel::selectUnitFromInput,
                                     onToAmountClick = viewModel::selectUnitToInput,
                                     onPasteFromAmount = viewModel::pasteUnitFromAmount,
-                                    onPasteToAmount = viewModel::pasteUnitToAmount
+                                    onPasteToAmount = viewModel::pasteUnitToAmount,
+                                    isFoldableKeypadOnRight = uiState.isFoldableKeypadOnRight,
+                                    onToggleFoldablePanes = viewModel::toggleFoldablePaneOrder
                                 )
                             }
                             Screen.SETTINGS -> {
@@ -246,7 +251,8 @@ class MainActivity : ComponentActivity() {
                                     onDecimalPlacesChange = viewModel::setDecimalPlaces,
                                     onFeeToggle = viewModel::setFeeEnabled,
                                     onFeePercentChange = viewModel::setFeePercent,
-                                    onForceSync = { viewModel.syncRates(force = true) }
+                                    onForceSync = { viewModel.syncRates(force = true) },
+                                    onFoldableKeypadSideChange = viewModel::setFoldableKeypadOnRight
                                 )
                             }
                         }

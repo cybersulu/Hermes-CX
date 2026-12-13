@@ -50,7 +50,8 @@ data class CurrencyUiState(
     val searchQuery: String = "",
     val selectedRegion: String = "All",
     val isAmountHighlighted: Boolean = false,
-    val pinnedCurrencies: Set<String> = emptySet()
+    val pinnedCurrencies: Set<String> = emptySet(),
+    val isFoldableKeypadOnRight: Boolean = false
 ) {
     val enteredCurrency: String
         get() = if (activeInputSource == ActiveInputSource.BASE) baseCurrency else targetCurrency
@@ -123,7 +124,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             decimalPlaces = preferences.getDecimalPlaces(),
             feeEnabled = preferences.isFeeEnabled(),
             feePercent = preferences.getFeePercent(),
-            pinnedCurrencies = preferences.getPinnedCurrencies()
+            pinnedCurrencies = preferences.getPinnedCurrencies(),
+            isFoldableKeypadOnRight = preferences.isFoldableKeypadOnRight()
         )
     )
     val uiState: StateFlow<CurrencyUiState> = _uiState.asStateFlow()
@@ -457,6 +459,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.value = _uiState.value.copy(customThemeColor = colorInt, themeColorId = "custom")
         preferences.setCustomThemeColor(colorInt)
         preferences.setThemeColorId("custom")
+    }
+
+    fun toggleFoldablePaneOrder() {
+        val next = !_uiState.value.isFoldableKeypadOnRight
+        _uiState.value = _uiState.value.copy(isFoldableKeypadOnRight = next)
+        preferences.setFoldableKeypadOnRight(next)
+    }
+
+    fun setFoldableKeypadOnRight(onRight: Boolean) {
+        if (_uiState.value.isFoldableKeypadOnRight == onRight) return
+        _uiState.value = _uiState.value.copy(isFoldableKeypadOnRight = onRight)
+        preferences.setFoldableKeypadOnRight(onRight)
     }
 
     fun setCadenceMinutes(minutes: Int) {

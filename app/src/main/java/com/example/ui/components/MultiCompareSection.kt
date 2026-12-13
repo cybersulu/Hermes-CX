@@ -37,7 +37,8 @@ import java.util.Locale
 fun MultiCompareSection(
     state: CurrencyUiState,
     onSelectTarget: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showHeader: Boolean = true
 ) {
     val enteredCurrencyCode = state.enteredCurrency
     val otherSelectedCurrency = if (state.activeInputSource == ActiveInputSource.BASE) {
@@ -61,13 +62,15 @@ fun MultiCompareSection(
     val enteredAmountStr = state.inputAmount.ifEmpty { "0" }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = "Compare ($enteredAmountStr $enteredCurrencyCode)",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
-        )
+        if (showHeader) {
+            Text(
+                text = "Compare ($enteredAmountStr $enteredCurrencyCode)",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
+            )
+        }
 
         if (comparisonCodes.isEmpty()) {
             Surface(

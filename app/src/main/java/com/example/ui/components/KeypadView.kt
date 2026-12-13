@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -31,7 +32,9 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun KeypadView(
     onKeyPress: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    buttonHeight: Dp = 68.dp,
+    spacing: Dp = 10.dp
 ) {
     val rows = listOf(
         listOf("1", "2", "3"),
@@ -44,7 +47,7 @@ fun KeypadView(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(spacing)
     ) {
         for (row in rows) {
             Row(
@@ -54,6 +57,7 @@ fun KeypadView(
                 for (key in row) {
                     KeypadButton(
                         label = key,
+                        buttonHeight = buttonHeight,
                         modifier = Modifier.weight(1f),
                         onClick = { onKeyPress(key) },
                         onLongClick = if (key == "DEL") {
@@ -70,23 +74,26 @@ fun KeypadView(
 @Composable
 private fun KeypadButton(
     label: String,
+    buttonHeight: Dp,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null
 ) {
     val isAction = label == "." || label == "DEL"
     val testTagStr = if (label == "DEL") "keypad_del" else "keypad_$label"
+    val isCompactHeight = buttonHeight < 56.dp
+    val cornerShape = RoundedCornerShape(if (isCompactHeight) 15.dp else 18.dp)
 
     Surface(
         modifier = modifier
-            .height(68.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .height(buttonHeight)
+            .clip(cornerShape)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
             .testTag(testTagStr),
-        shape = RoundedCornerShape(18.dp),
+        shape = cornerShape,
         color = if (isAction) {
             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f)
         } else {
@@ -106,12 +113,12 @@ private fun KeypadButton(
                     imageVector = Icons.AutoMirrored.Filled.Backspace,
                     contentDescription = "Backspace",
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(if (isCompactHeight) 24.dp else 28.dp)
                 )
             } else {
                 Text(
                     text = label,
-                    fontSize = 25.sp,
+                    fontSize = if (isCompactHeight) 22.sp else 25.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
