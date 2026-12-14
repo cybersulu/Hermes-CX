@@ -663,4 +663,34 @@ class ExampleUnitTest {
             com.example.ui.components.parseClipboardAmount("1\u202F234,56", locale = java.util.Locale.FRANCE)
         })
     }
+
+    @Test
+    fun testRefreshCooldownAndCadenceNormalization() {
+        val prefsClass = com.example.data.local.PreferencesManager
+        assertEquals(0, prefsClass.CADENCE_MANUAL)
+        assertEquals(1440, prefsClass.CADENCE_DAILY)
+        assertEquals(86_400_000L, prefsClass.MIN_REFRESH_INTERVAL_MILLIS)
+
+        // Only Manual (0) and Daily (1440) are valid cadences
+        assertEquals(prefsClass.CADENCE_MANUAL, prefsClass.normalizeCadenceMinutes(0))
+        assertEquals(prefsClass.CADENCE_MANUAL, prefsClass.normalizeCadenceMinutes(-1))
+        assertEquals(prefsClass.CADENCE_DAILY, prefsClass.normalizeCadenceMinutes(60))
+        assertEquals(prefsClass.CADENCE_DAILY, prefsClass.normalizeCadenceMinutes(360))
+        assertEquals(prefsClass.CADENCE_DAILY, prefsClass.normalizeCadenceMinutes(1440))
+
+        // Never synced yet (0L) -> allowed to sync
+        assertTrue(prefsClass.hasRefreshCooldownElapsed(lastRefreshMillis = 0L, nowMillis = 1_000_000L))
+
+        val baseTime = 1_700_000_000_000L
+        // Within 24 hours (including exact 24h boundary) -> NEVER refresh
+        assertFalse(prefsClass.hasRefreshCooldownElapsed(baseTime, baseTime))
+        assertFalse(prefsClass.hasRefreshCooldownElapsed(baseTime, baseTime + 60_000L))
+        assertFalse(prefsClass.hasRefreshCooldownElapsed(baseTime, baseTime + 3_600_000L))
+        assertFalse(prefsClass.hasRefreshCooldownElapsed(baseTime, baseTime + 86_400_000L))
+        // Clock rolled backwards -> NEVER refresh
+        assertFalse(prefsClass.hasRefreshCooldownElapsed(baseTime, baseTime - 5_000L))
+        // Strictly over 24 hours -> eligible to sync
+        assertTrue(prefsClass.hasRefreshCooldownElapsed(baseTime, baseTime + 86_400_001L))
+    }
 }
+

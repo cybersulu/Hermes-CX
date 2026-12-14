@@ -5,6 +5,7 @@ import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -55,6 +56,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -198,7 +200,6 @@ class MainActivity : ComponentActivity() {
                                     onToggleSavePair = viewModel::toggleSaveCurrentPair,
                                     onSelectPair = viewModel::selectPair,
                                     onUpdateSavedPair = viewModel::updateSavedPair,
-                                    onSyncRates = { viewModel.syncRates(force = true) },
                                     onDismissSyncMessage = viewModel::dismissSyncMessage,
                                     onAmountClick = viewModel::selectBaseInput,
                                     onBaseAmountClick = viewModel::selectBaseInput,
@@ -217,8 +218,7 @@ class MainActivity : ComponentActivity() {
                                         viewModel.setTargetCurrency(targetCode)
                                         currentScreenIndex = 0 // Switch to calculator
                                     },
-                                    onTogglePin = viewModel::togglePinCurrency,
-                                    onSyncRates = { viewModel.syncRates(force = true) }
+                                    onTogglePin = viewModel::togglePinCurrency
                                 )
                             }
                             Screen.UNITS -> {
@@ -248,7 +248,6 @@ class MainActivity : ComponentActivity() {
                                     onDecimalPlacesChange = viewModel::setDecimalPlaces,
                                     onFeeToggle = viewModel::setFeeEnabled,
                                     onFeePercentChange = viewModel::setFeePercent,
-                                    onForceSync = { viewModel.syncRates(force = true) },
                                     onFoldableKeypadSideChange = viewModel::setFoldableKeypadOnRight
                                 )
                             }
@@ -257,6 +256,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        viewModel.checkAutoRefreshOnLaunch()
     }
 
     override fun onNewIntent(intent: Intent) {

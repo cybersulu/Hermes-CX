@@ -30,13 +30,11 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Percent
 import androidx.compose.material.icons.filled.PrivacyTip
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -72,7 +70,6 @@ import com.example.data.local.PreferencesManager
 import com.example.data.model.CurrencyCatalog
 import com.example.ui.CurrencyUiState
 import com.example.ui.components.CustomColorPickerDialog
-import com.example.ui.components.PrivacyPolicyDialog
 import com.example.ui.theme.PRESET_THEMES
 import com.example.ui.theme.colorLuminance
 import java.text.SimpleDateFormat
@@ -80,6 +77,7 @@ import java.util.Date
 import java.util.Locale
 
 private const val USER_MANUAL_URL = "https://hermescx.cybersulu.com/USER_MANUAL.html"
+private const val PRIVACY_POLICY_URL = "https://hermescx.cybersulu.com/PRIVACY_POLICY.html"
 
 @Composable
 fun SettingsScreen(
@@ -91,7 +89,6 @@ fun SettingsScreen(
     onDecimalPlacesChange: (Int) -> Unit,
     onFeeToggle: (Boolean) -> Unit,
     onFeePercentChange: (Double) -> Unit,
-    onForceSync: () -> Unit,
     onFoldableKeypadSideChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -99,7 +96,6 @@ fun SettingsScreen(
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     var showCustomColorDialog by remember { mutableStateOf(false) }
-    var showPrivacyPolicyDialog by remember { mutableStateOf(false) }
 
     val openUserManual: () -> Unit = {
         try {
@@ -109,11 +105,25 @@ fun SettingsScreen(
         }
     }
 
+    val openPrivacyPolicy: () -> Unit = {
+        try {
+            uriHandler.openUri(PRIVACY_POLICY_URL)
+        } catch (_: Exception) {
+            Toast.makeText(context, "Unable to open browser", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     val cadenceOptions = listOf(
-        PreferencesManager.CADENCE_MANUAL to "Manual Only (Save data)",
-        PreferencesManager.CADENCE_1_HOUR to "Every 1 hour (Recommended)",
-        PreferencesManager.CADENCE_6_HOURS to "Every 6 hours",
-        PreferencesManager.CADENCE_24_HOURS to "Daily (Every 24 hours)"
+        Triple(
+            PreferencesManager.CADENCE_MANUAL,
+            "On app launch",
+            "Refreshes no more than once per day"
+        ),
+        Triple(
+            PreferencesManager.CADENCE_DAILY,
+            "Daily in the background",
+            "Background refresh once per day"
+        )
     )
 
     val timeFormatter = SimpleDateFormat("EEE, MMM d, yyyy 'at' HH:mm:ss", Locale.getDefault())
@@ -222,14 +232,16 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                for ((minutes, label) in cadenceOptions) {
-                    val isSelected = state.cadenceMinutes == minutes
+                for ((minutes, label, subtitle) in cadenceOptions) {
+                    val normalizedCadence = PreferencesManager.normalizeCadenceMinutes(state.cadenceMinutes)
+                    val isSelected = normalizedCadence == minutes
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 3.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable { onCadenceChange(minutes) },
+                            .clickable { onCadenceChange(minutes) }
+                            .testTag("cadence_option_$minutes"),
                         shape = RoundedCornerShape(12.dp),
                         color = if (isSelected) {
                             MaterialTheme.colorScheme.primaryContainer
@@ -243,7 +255,7 @@ fun SettingsScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
                         ) {
                             RadioButton(
                                 selected = isSelected,
@@ -255,12 +267,23 @@ fun SettingsScreen(
                                 modifier = Modifier.testTag("radio_cadence_$minutes")
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                            )
+                            Column {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -317,35 +340,15 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Text(
-                            text = "Network Mode: ${if (state.isOffline) "Offline (Using local Room cache)" else "Online (Connected)"}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (state.isOffline) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Button(
-                    onClick = onForceSync,
-                    enabled = !state.isSyncing,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("btn_settings_force_sync")
-                ) {
-                    if (state.isSyncing) {
-                        CircularProgressIndicator(
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(18.dp),
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Fetching Market Data...")
-                    } else {
-                        Icon(imageVector = Icons.Default.Refresh, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Sync Market Rates Now")
+                        if (!state.syncStatusMessage.isNullOrBlank()) {
+                            Text(
+                                text = state.syncStatusMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("settings_sync_status_message")
+                            )
+                        }
                     }
                 }
             }
@@ -846,7 +849,7 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(24.dp))
-                .clickable { showPrivacyPolicyDialog = true }
+                .clickable { openPrivacyPolicy() }
                 .testTag("card_privacy_policy")
         ) {
             Row(
@@ -882,12 +885,12 @@ fun SettingsScreen(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 OutlinedButton(
-                    onClick = { showPrivacyPolicyDialog = true },
+                    onClick = { openPrivacyPolicy() },
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier.testTag("btn_privacy_policy")
                 ) {
-                    Text("View", fontWeight = FontWeight.SemiBold)
+                    Text("Open", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -902,12 +905,6 @@ fun SettingsScreen(
             onColorSelected = { colorInt ->
                 onCustomThemeColorChange(colorInt)
             }
-        )
-    }
-
-    if (showPrivacyPolicyDialog) {
-        PrivacyPolicyDialog(
-            onDismiss = { showPrivacyPolicyDialog = false }
         )
     }
 }

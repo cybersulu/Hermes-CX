@@ -23,11 +23,19 @@ class RateRefreshReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                Log.d("RateRefreshReceiver", "Periodic refresh triggered")
+                val prefs = PreferencesManager(context)
+                if (prefs.getCadenceMinutes() != PreferencesManager.CADENCE_DAILY) {
+                    CadenceScheduler.cancelSchedule(context)
+                    return@launch
+                }
+                Log.d("RateRefreshReceiver", "Daily refresh alarm triggered")
                 val repository = CurrencyRepository(context)
-                repository.syncRates(force = true)
+                val lastRefresh = repository.getMostRecentRefreshTimestamp()
+                if (PreferencesManager.hasRefreshCooldownElapsed(lastRefresh)) {
+                    repository.syncRates()
+                }
 
-                // Reschedule for next cadence
+                // Reschedule next daily check 24 hours after the most recent refresh
                 CadenceScheduler.scheduleRefresh(context)
             } catch (e: Exception) {
                 Log.e("RateRefreshReceiver", "Periodic refresh failed: ${e.message}")
@@ -54,13 +62,20 @@ object CadenceScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        if (cadenceMinutes <= 0) {
-            // Manual cadence -> cancel alarms
+        if (cadenceMinutes != PreferencesManager.CADENCE_DAILY) {
+            // "On app launch" mode -> cancel any scheduled background alarms
             alarmManager.cancel(pendingIntent)
             return
         }
 
-        val triggerAtMillis = System.currentTimeMillis() + (cadenceMinutes * 60 * 1000L)
+        val now = System.currentTimeMillis()
+        val lastSync = prefs.getLastSyncTime()
+        val nextEligibleMillis = if (lastSync > 0L) {
+            lastSync + PreferencesManager.MIN_REFRESH_INTERVAL_MILLIS + 1_000L
+        } else {
+            now + PreferencesManager.MIN_REFRESH_INTERVAL_MILLIS
+        }
+        val triggerAtMillis = maxOf(now + 60_000L, nextEligibleMillis)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 alarmManager.setAndAllowWhileIdle(
@@ -76,7 +91,7 @@ object CadenceScheduler {
                 )
             }
         } catch (e: SecurityException) {
-            Log.w("CadenceScheduler", "Cannot schedule exact alarm: ${e.message}")
+            Log.w("CadenceScheduler", "Cannot schedule alarm: ${e.message}")
         }
     }
 

@@ -55,13 +55,12 @@ abstract class AppDatabase : RoomDatabase() {
             }
 
             private suspend fun populateInitialData(dao: CurrencyDao) {
-                // Populate offline baseline rates
-                val now = System.currentTimeMillis()
+                // Populate offline baseline rates with 0L so initial seed does not count as a live API refresh
                 val initialRates = CurrencyCatalog.defaultUsdRates.map { (code, rate) ->
                     CurrencyRateEntity(
                         currencyCode = code,
                         rateToUsd = rate,
-                        lastUpdatedMillis = now
+                        lastUpdatedMillis = 0L
                     )
                 }
                 dao.insertRates(initialRates)

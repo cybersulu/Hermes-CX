@@ -38,7 +38,6 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -99,7 +98,6 @@ fun CurrencyScreen(
         onTargetCurrencyChange(target)
     },
     onUpdateSavedPair: (Long, String, String) -> Unit = { _, _, _ -> },
-    onSyncRates: () -> Unit,
     onDismissSyncMessage: () -> Unit = {},
     onAmountClick: () -> Unit = {},
     onBaseAmountClick: () -> Unit = onAmountClick,
@@ -142,11 +140,7 @@ fun CurrencyScreen(
             hasExtraBanner = state.feeEnabled
         )
 
-        PullToRefreshBox(
-            isRefreshing = state.isSyncing,
-            onRefresh = onSyncRates,
-            modifier = Modifier.fillMaxSize()
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
             if (useFoldableSplit) {
                 val enteredAmountStr = formatInputAmountForLocale(state.inputAmount.ifEmpty { "0" }, formatLocale)
                 val enteredCurrencyCode = state.enteredCurrency
@@ -193,7 +187,6 @@ fun CurrencyScreen(
                                     onTargetAmountClick = onTargetAmountClick,
                                     onPasteBaseAmount = onPasteBaseAmount,
                                     onPasteTargetAmount = onPasteTargetAmount,
-                                    onSyncRates = onSyncRates,
                                     compactLevel = compactLevel
                                 )
                             }
@@ -292,7 +285,6 @@ fun CurrencyScreen(
                                 calculatorSubTab = 0
                                 onPasteTargetAmount(pasted)
                             },
-                            onSyncRates = onSyncRates,
                             compactLevel = 2
                         )
                     }
@@ -478,7 +470,6 @@ fun CurrencyScreen(
                                 calculatorSubTab = 0
                                 onPasteTargetAmount(pasted)
                             },
-                            onSyncRates = onSyncRates,
                             compactLevel = compactLevel
                         )
                     }

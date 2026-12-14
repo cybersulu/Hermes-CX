@@ -36,9 +36,22 @@ class PreferencesManager(context: Context) {
         val DEFAULT_PINNED_CURRENCIES = setOf("USD", "EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "CNY")
 
         const val CADENCE_MANUAL = 0
-        const val CADENCE_1_HOUR = 60
-        const val CADENCE_6_HOURS = 360
-        const val CADENCE_24_HOURS = 1440
+        const val CADENCE_DAILY = 1440
+        const val CADENCE_24_HOURS = CADENCE_DAILY
+        const val MIN_REFRESH_INTERVAL_MILLIS = 24L * 60L * 60L * 1000L
+
+        fun normalizeCadenceMinutes(minutes: Int): Int {
+            return if (minutes > 0) CADENCE_DAILY else CADENCE_MANUAL
+        }
+
+        fun hasRefreshCooldownElapsed(
+            lastRefreshMillis: Long,
+            nowMillis: Long = System.currentTimeMillis()
+        ): Boolean {
+            if (lastRefreshMillis <= 0L) return true
+            val elapsedMillis = nowMillis - lastRefreshMillis
+            return elapsedMillis > MIN_REFRESH_INTERVAL_MILLIS
+        }
     }
 
     private val _pinnedCurrenciesFlow = MutableStateFlow(getPinnedCurrencies())
@@ -80,16 +93,16 @@ class PreferencesManager(context: Context) {
     val feeEnabledFlow: StateFlow<Boolean> = _feeEnabledFlow.asStateFlow()
 
     fun getCadenceMinutes(): Int {
-        return when (val saved = prefs.getInt(KEY_CADENCE_MINUTES, CADENCE_MANUAL)) {
-            CADENCE_MANUAL, CADENCE_1_HOUR, CADENCE_6_HOURS, CADENCE_24_HOURS -> saved
-            15 -> CADENCE_1_HOUR
-            else -> CADENCE_MANUAL
+        if (!prefs.contains(KEY_CADENCE_MINUTES)) {
+            return CADENCE_MANUAL
         }
+        return normalizeCadenceMinutes(prefs.getInt(KEY_CADENCE_MINUTES, CADENCE_MANUAL))
     }
 
     fun setCadenceMinutes(minutes: Int) {
-        prefs.edit().putInt(KEY_CADENCE_MINUTES, minutes).apply()
-        _cadenceMinutesFlow.value = minutes
+        val normalized = normalizeCadenceMinutes(minutes)
+        prefs.edit().putInt(KEY_CADENCE_MINUTES, normalized).apply()
+        _cadenceMinutesFlow.value = normalized
     }
 
     fun getThemeMode(): Int = prefs.getInt(KEY_THEME_MODE, 0)

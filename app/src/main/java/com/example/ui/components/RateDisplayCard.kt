@@ -87,7 +87,6 @@ fun RateDisplayCard(
     onTargetAmountClick: () -> Unit = {},
     onPasteBaseAmount: (String) -> Unit = {},
     onPasteTargetAmount: (String) -> Unit = {},
-    onSyncRates: () -> Unit = {},
     compactLevel: Int = 0,
     modifier: Modifier = Modifier
 ) {
@@ -123,7 +122,11 @@ fun RateDisplayCard(
     }
     val timeFormatter = remember(formatLocale) { SimpleDateFormat("MMM d, HH:mm", formatLocale) }
     val formattedLastUpdate = remember(state.lastUpdatedMillis, timeFormatter) {
-        timeFormatter.format(Date(state.lastUpdatedMillis))
+        if (state.lastUpdatedMillis > 0L) {
+            timeFormatter.format(Date(state.lastUpdatedMillis))
+        } else {
+            null
+        }
     }
 
     val cardCornerRadius = when (compactLevel) {
@@ -290,8 +293,13 @@ fun RateDisplayCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            val statusLabel = when {
+                                formattedLastUpdate == null -> "Offline baseline rates"
+                                state.isOffline -> "Offline • Updated $formattedLastUpdate"
+                                else -> "Updated $formattedLastUpdate"
+                            }
                             Text(
-                                text = if (state.isOffline) "Offline • Updated $formattedLastUpdate" else "Updated $formattedLastUpdate",
+                                text = statusLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,

@@ -147,7 +147,6 @@ class ExampleRobolectricTest {
           onDecimalPlacesChange = {},
           onFeeToggle = {},
           onFeePercentChange = {},
-          onForceSync = {},
           onFoldableKeypadSideChange = { keypadOnRight = it }
         )
       }
@@ -235,8 +234,7 @@ class ExampleRobolectricTest {
               onTargetCurrencyChange = {},
               onSwap = {},
               onKeypadPress = {},
-              onToggleSavePair = {},
-              onSyncRates = {}
+              onToggleSavePair = {}
             )
           } else {
             com.example.ui.screens.UnitsScreen(
@@ -298,5 +296,157 @@ class ExampleRobolectricTest {
       )
     }
   }
+
+  @Test
+  fun `settings refresh frequency defaults to on app launch and shows updated labels`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    context.getSharedPreferences("hermescx_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+
+    val freshPrefs = PreferencesManager(context)
+    assertEquals(PreferencesManager.CADENCE_MANUAL, freshPrefs.getCadenceMinutes())
+
+    var selectedCadence by androidx.compose.runtime.mutableStateOf(freshPrefs.getCadenceMinutes())
+    var openedUrl: String? = null
+    val fakeUriHandler = object : androidx.compose.ui.platform.UriHandler {
+      override fun openUri(uri: String) {
+        openedUrl = uri
+      }
+    }
+    composeTestRule.setContent {
+      androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalUriHandler provides fakeUriHandler
+      ) {
+        com.example.ui.theme.MyApplicationTheme {
+          com.example.ui.screens.SettingsScreen(
+            state = com.example.ui.CurrencyUiState(cadenceMinutes = selectedCadence),
+            onCadenceChange = {
+              freshPrefs.setCadenceMinutes(it)
+              selectedCadence = freshPrefs.getCadenceMinutes()
+            },
+            onThemeModeChange = {},
+            onDecimalPlacesChange = {},
+            onFeeToggle = {},
+            onFeePercentChange = {}
+          )
+        }
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    // Only On app launch (0) and Daily in the background (1440) exist; 1h (60) and 6h (360) are removed
+    composeTestRule.onNode(hasTestTag("radio_cadence_0")).assertExists()
+    composeTestRule.onNode(hasTestTag("radio_cadence_1440")).assertExists()
+    composeTestRule.onNode(hasTestTag("radio_cadence_60")).assertDoesNotExist()
+    composeTestRule.onNode(hasTestTag("radio_cadence_360")).assertDoesNotExist()
+    composeTestRule.onNodeWithText("On app launch").assertExists()
+    composeTestRule.onNodeWithText("Refreshes no more than once per day").assertExists()
+    composeTestRule.onNodeWithText("Daily in the background").assertExists()
+    composeTestRule.onNodeWithText("Background refresh once per day").assertExists()
+    composeTestRule.onNodeWithText("Auto-sync on app launch & daily after 24 hours").assertDoesNotExist()
+    composeTestRule.onNodeWithText("Exchange rates refresh at most once in 24 hours").assertDoesNotExist()
+    composeTestRule.onNodeWithText("Manual Only").assertDoesNotExist()
+    composeTestRule.onNodeWithText("Refresh only when you sync manually").assertDoesNotExist()
+
+    // Manual sync button and Network Mode text are removed
+    composeTestRule.onNode(hasTestTag("btn_settings_force_sync")).assertDoesNotExist()
+    composeTestRule.onNodeWithText("Sync Market Rates Now").assertDoesNotExist()
+    composeTestRule.onNodeWithText("Network Mode: Online (Connected)").assertDoesNotExist()
+
+    // Selecting Daily in the background updates preference to 1440
+    composeTestRule.onNode(hasTestTag("radio_cadence_1440")).performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(PreferencesManager.CADENCE_DAILY, freshPrefs.getCadenceMinutes())
+
+    // Privacy Policy Open button opens https://hermescx.cybersulu.com/PRIVACY_POLICY.html
+    val privacyBtn = composeTestRule.onNode(hasTestTag("btn_privacy_policy"))
+    privacyBtn.performScrollTo()
+    composeTestRule.waitForIdle()
+    privacyBtn.assertTextEquals("Open")
+    privacyBtn.performClick()
+    composeTestRule.waitForIdle()
+    assertEquals("https://hermescx.cybersulu.com/PRIVACY_POLICY.html", openedUrl)
+  }
+
+  @Test
+  fun `currency repository never refreshes more than once per 24 hours and auto syncs on launch after 24 hours`() =
+    kotlinx.coroutines.test.runTest {
+      val context = ApplicationProvider.getApplicationContext<Context>()
+      context.getSharedPreferences("hermescx_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+      val prefs = PreferencesManager(context)
+
+      val db = androidx.room.Room.inMemoryDatabaseBuilder(
+        context,
+        com.example.data.local.AppDatabase::class.java
+      ).allowMainThreadQueries().build()
+
+      try {
+        var fakeClockMillis = 1_700_000_000_000L
+        var apiCallCount = 0
+        val fakeApi = object : com.example.data.remote.CurrencyApiService {
+          override suspend fun getLatestRates(
+            baseCurrency: String
+          ): retrofit2.Response<com.example.data.model.ExchangeRateResponse> {
+            apiCallCount++
+            return retrofit2.Response.success(
+              com.example.data.model.ExchangeRateResponse(
+                result = "success",
+                baseCode = "USD",
+                rates = mapOf("USD" to 1.0, "EUR" to 0.91, "GBP" to 0.78, "JPY" to 151.2)
+              )
+            )
+          }
+        }
+
+        val repo = com.example.data.repository.CurrencyRepository(
+          context = context,
+          dao = db.currencyDao(),
+          api = fakeApi,
+          preferences = prefs,
+          networkChecker = { true },
+          clock = { fakeClockMillis }
+        )
+
+        // 1. Fresh install defaults to "On app launch" (0) and syncs once on first launch
+        assertEquals(PreferencesManager.CADENCE_MANUAL, prefs.getCadenceMinutes())
+        val firstLaunchSync = repo.syncOnLaunchIfNeeded().getOrThrow()
+        org.junit.Assert.assertTrue(firstLaunchSync is com.example.data.repository.SyncOutcome.Synced)
+        assertEquals(1, apiCallCount)
+        assertEquals(fakeClockMillis, repo.getMostRecentRefreshTimestamp())
+
+        // 2. Attempting manual or launch refreshes within 24 hours (1 min, 6 hours, exact 24h) NEVER refreshes
+        fakeClockMillis += 60_000L
+        org.junit.Assert.assertTrue(
+          repo.syncRates().getOrThrow() is com.example.data.repository.SyncOutcome.SkippedWithin24Hours
+        )
+        fakeClockMillis = 1_700_000_000_000L + (6L * 60L * 60L * 1000L)
+        org.junit.Assert.assertTrue(
+          repo.syncOnLaunchIfNeeded().getOrThrow() is com.example.data.repository.SyncOutcome.SkippedWithin24Hours
+        )
+        fakeClockMillis = 1_700_000_000_000L + PreferencesManager.MIN_REFRESH_INTERVAL_MILLIS
+        org.junit.Assert.assertTrue(
+          repo.syncOnLaunchIfNeeded().getOrThrow() is com.example.data.repository.SyncOutcome.SkippedWithin24Hours
+        )
+        assertEquals(1, apiCallCount)
+
+        // 3. Over 24 hours has passed (+1 ms past 24h): app launch automatically syncs!
+        fakeClockMillis = 1_700_000_000_000L + PreferencesManager.MIN_REFRESH_INTERVAL_MILLIS + 1L
+        val after24hLaunch = repo.syncOnLaunchIfNeeded().getOrThrow()
+        org.junit.Assert.assertTrue(
+          after24hLaunch is com.example.data.repository.SyncOutcome.Synced
+        )
+        assertEquals(2, apiCallCount)
+        assertEquals(fakeClockMillis, repo.getMostRecentRefreshTimestamp())
+
+        // 4. Immediate repeat launch or manual sync right after auto-sync is blocked for another 24h
+        val repeatLaunch = repo.syncOnLaunchIfNeeded().getOrThrow()
+        org.junit.Assert.assertTrue(
+          repeatLaunch is com.example.data.repository.SyncOutcome.SkippedWithin24Hours
+        )
+        assertEquals(2, apiCallCount)
+      } finally {
+        db.close()
+      }
+    }
 }
+
 

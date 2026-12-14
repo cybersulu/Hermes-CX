@@ -59,7 +59,6 @@ class FoldableSplitLayoutTest {
                         onSwap = {},
                         onKeypadPress = {},
                         onToggleSavePair = {},
-                        onSyncRates = {},
                         isFoldableKeypadOnRight = keypadOnRight,
                         onToggleFoldablePanes = { keypadOnRight = !keypadOnRight }
                     )
@@ -172,8 +171,7 @@ class FoldableSplitLayoutTest {
                         onTargetCurrencyChange = {},
                         onSwap = {},
                         onKeypadPress = {},
-                        onToggleSavePair = {},
-                        onSyncRates = {}
+                        onToggleSavePair = {}
                     )
                 }
             }
@@ -240,8 +238,7 @@ class FoldableSplitLayoutTest {
                             onTargetCurrencyChange = {},
                             onSwap = {},
                             onKeypadPress = {},
-                            onToggleSavePair = {},
-                            onSyncRates = {}
+                            onToggleSavePair = {}
                         )
                     }
                 }
@@ -340,8 +337,7 @@ class FoldableSplitLayoutTest {
                             onTargetCurrencyChange = {},
                             onSwap = {},
                             onKeypadPress = {},
-                            onToggleSavePair = {},
-                            onSyncRates = {}
+                            onToggleSavePair = {}
                         )
                         1, 3 -> CurrencyScreen(
                             state = CurrencyUiState(
@@ -359,8 +355,7 @@ class FoldableSplitLayoutTest {
                             onTargetCurrencyChange = {},
                             onSwap = {},
                             onKeypadPress = {},
-                            onToggleSavePair = {},
-                            onSyncRates = {}
+                            onToggleSavePair = {}
                         )
                         else -> UnitsScreen(
                             state = UnitsUiState(),

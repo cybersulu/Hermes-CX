@@ -396,7 +396,7 @@
 
         <main>
             <section class="manual-header">
-                <span class="pill">User Manual &middot; v9.0</span>
+                <span class="pill">User Manual &middot; v16.0</span>
                 <h1>How to Use Hermes CX</h1>
                 <p>
                     Hermes CX is organized into four bottom-navigation tabs: <strong>Currency</strong>,
@@ -438,7 +438,7 @@
                         <ol>
                             <li>Tap either the <strong>top amount box</strong> or <strong>bottom amount box</strong> to choose which side you are typing into.</li>
                             <li>The active box highlights with <em>&ldquo;Ready to type&rdquo;</em>&mdash;entering your first digit automatically replaces the existing number so you don&rsquo;t need to backspace first.</li>
-                            <li>The opposite amount updates immediately as you type, automatically scaling font size so large numbers remain readable.</li>
+                            <li>Amounts automatically format using your phone&rsquo;s regional thousands and decimal separators, and scale font size dynamically so large numbers remain readable.</li>
                         </ol>
                     </div>
 
@@ -453,7 +453,7 @@
                     <div class="guide-block">
                         <h3>Using the Numeric Keypad</h3>
                         <ul>
-                            <li>Enter numbers with <kbd>0</kbd>&ndash;<kbd>9</kbd> and decimal point <kbd>.</kbd>.</li>
+                            <li>Enter numbers with <kbd>0</kbd>&ndash;<kbd>9</kbd> and decimal point <kbd>.</kbd> on a uniform, full-size 12-button grid.</li>
                             <li>Tap the <strong>Backspace</strong> key (<kbd>DEL</kbd>) to remove the last digit.</li>
                             <li><strong>Long-press</strong> the Backspace key to clear the entire input back to <code>0</code>.</li>
                         </ul>
@@ -467,10 +467,17 @@
                             <li><strong>Long-press</strong> any pair button to open the <em>Edit Favorite Pair</em> dialog and customize its <em>From</em> and <em>To</em> currencies.</li>
                         </ul>
                     </div>
+
+                    <div class="guide-block">
+                        <h3>Foldable Inner Screen Split View</h3>
+                        <p>
+                            On unfolded foldable displays, Hermes CX automatically shows the <strong>Keypad</strong> converter and <strong>Multi-Currency Compare</strong> list side by side. You can choose <strong>Keypad | Compare</strong> or <strong>Compare | Keypad</strong> in Settings.
+                        </p>
+                    </div>
                 </div>
 
                 <div class="tip-box">
-                    <strong>Refresh Tip:</strong> Pull downward anywhere on the Currency screen to immediately fetch the latest market exchange rates.
+                    <strong>Automatic Rate Updates:</strong> Exchange rates sync automatically on app launch whenever more than 24 hours have passed since the last update (or once per day in the background when enabled in Settings), and never refresh more than once per 24 hours.
                 </div>
             </section>
 
@@ -486,7 +493,7 @@
                     <div class="guide-block">
                         <h3>How to Compare Multiple Currencies</h3>
                         <ol>
-                            <li>On the <strong>Currency</strong> tab, tap the <strong>Compare</strong> sub-tab next to <em>Keypad</em>.</li>
+                            <li>On the <strong>Currency</strong> tab, tap the <strong>Compare</strong> sub-tab next to <em>Keypad</em> (on unfolded foldable screens, both panes appear side by side automatically).</li>
                             <li>Every currency you have pinned (excluding the two currencies currently active in the hero card) appears with its converted total and unit exchange rate.</li>
                             <li>Tap any currency row in the Compare list to set it as your active counter-currency and return to the keypad.</li>
                         </ol>
@@ -551,7 +558,7 @@
                         <ul>
                             <li>Scroll the horizontal <strong>Category Strip</strong> above the keypad to switch between <em>Length</em>, <em>Weight &amp; Mass</em>, <em>Temperature</em>, <em>Volume</em>, <em>Area</em>, <em>Speed</em>, <em>Time</em>, <em>Digital Storage</em>, <em>Pressure</em>, and <em>Energy &amp; Power</em>.</li>
                             <li>Tap either unit box (top <em>From</em> or bottom <em>To</em>) to pick a different unit in the current category. Hermes CX remembers your last-used unit pair for each category.</li>
-                            <li>Tap either amount box for two-way editing, or tap the center <strong>Swap</strong> button to invert the units.</li>
+                            <li>Tap either amount box for two-way editing with regional thousand-separator formatting, or tap the center <strong>Swap</strong> button to invert the units.</li>
                         </ul>
                     </div>
 
@@ -575,7 +582,7 @@
                     <div class="guide-block">
                         <h3>All-Units Compare View</h3>
                         <p>
-                            Switch to the <strong>Compare</strong> sub-tab on the Units screen to see your current value converted into <strong>every unit</strong> in the active category at once.
+                            Switch to the <strong>Compare</strong> sub-tab on the Units screen (or view it side by side on an unfolded foldable display) to see your current value converted into <strong>every unit</strong> in the active category at once.
                             Tap any row to make it your Target unit and jump back to the keypad.
                         </p>
                     </div>
@@ -592,35 +599,36 @@
 
                 <div class="guide-grid">
                     <div class="guide-block">
-                        <h3>Refresh Frequency &amp; Sync Status</h3>
+                        <h3>Refresh Frequency &amp; Offline Cache</h3>
                         <ul>
-                            <li>Defaults to <strong>Manual Only (Save data)</strong> so no background data is used unless you choose an automatic schedule: <strong>Every 1 hour (Recommended)</strong>, <strong>Every 6 hours</strong>, or <strong>Daily (Every 24 hours)</strong>.</li>
-                            <li>View how many currencies are cached offline, the last-synced timestamp, and your current online/offline status.</li>
-                            <li>Tap <strong>Sync Market Rates Now</strong> at any time for an immediate update.</li>
+                            <li>Defaults to <strong>On app launch</strong> (<em>&ldquo;Refreshes no more than once per day&rdquo;</em>), which checks the most recent refresh timestamp when you open Hermes CX and automatically syncs if over 24 hours have passed, without running background alarms.</li>
+                            <li>Select <strong>Daily in the background</strong> (<em>&ldquo;Background refresh once per day&rdquo;</em>) to also update exchange rates once every 24 hours in the background.</li>
+                            <li>Under <strong>Offline Database &amp; Cache</strong>, view the number of currencies cached locally for offline use and the <strong>Last Synced</strong> timestamp. Exchange rates never refresh more than once per 24 hours.</li>
                         </ul>
                     </div>
 
                     <div class="guide-block">
                         <h3>Decimal Precision &amp; Bank / FX Fee</h3>
                         <ul>
-                            <li>Choose <strong>2</strong>, <strong>3</strong>, or <strong>4 decimal places</strong> for currency result formatting.</li>
+                            <li>Choose <strong>2 decimals</strong>, <strong>3 decimals</strong>, or <strong>4 decimals</strong> for currency result formatting.</li>
                             <li>Toggle <strong>Include Bank / Transfer Fee</strong> and drag the slider from <strong>0.0% to 10.0%</strong> (in 0.5% steps) to preview the fee deducted and net received amount right inside the Currency card.</li>
                         </ul>
                     </div>
 
                     <div class="guide-block">
-                        <h3>Theme Mode &amp; Accent Colors</h3>
+                        <h3>Theme, Appearance &amp; Foldable Layout</h3>
                         <ul>
-                            <li>Set Display Mode to <strong>System</strong>, <strong>Light</strong>, or <strong>Dark</strong>.</li>
-                            <li>Pick from 7 preset palettes (<em>Ocean Blue</em>, <em>Emerald Mint</em>, <em>Royal Violet</em>, <em>Crimson Ruby</em>, <em>Sunset Amber</em>, <em>Nordic Teal</em>, <em>Slate Charcoal</em>) or select <strong>Custom</strong> and tap <em>Customize Palette</em> to choose any hex color.</li>
+                            <li>Set <strong>Display Mode</strong> to <strong>System</strong>, <strong>Light</strong>, or <strong>Dark</strong> with high-contrast Material 3 surface palettes.</li>
+                            <li>Under <strong>Foldable Inner Screen Layout</strong>, choose <strong>Keypad | Compare</strong> or <strong>Compare | Keypad</strong> to set which side displays the keypad on unfolded foldable devices.</li>
+                            <li>Pick from 7 preset accent palettes (<em>Ocean Blue</em>, <em>Emerald Mint</em>, <em>Royal Violet</em>, <em>Crimson Ruby</em>, <em>Sunset Amber</em>, <em>Nordic Teal</em>, <em>Slate Charcoal</em>) or select <strong>Custom</strong> and tap <em>Customize Palette</em> to choose any hex color.</li>
                         </ul>
                     </div>
 
                     <div class="guide-block">
                         <h3>User Manual &amp; Privacy Policy</h3>
                         <ul>
-                            <li>Scroll to the bottom of Settings and tap <strong>User Manual</strong> to open this online documentation guide in your browser at any time.</li>
-                            <li>Tap <strong>Privacy Policy</strong> directly below it to review permissions, local storage details, and third-party API usage inside the app.</li>
+                            <li>Scroll to the bottom of Settings and tap <strong>Open</strong> on <strong>User Manual</strong> to open this online documentation guide in your browser at any time.</li>
+                            <li>Tap <strong>Open</strong> on <strong>Privacy Policy</strong> directly below it to view the full online privacy policy (<code>PRIVACY_POLICY.html</code>) in your browser.</li>
                         </ul>
                     </div>
                 </div>

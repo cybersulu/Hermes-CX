@@ -20,15 +20,23 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+sealed interface SyncOutcome {
+    data class Synced(val currencyCount: Int, val timestampMillis: Long) : SyncOutcome
+    data class SkippedWithin24Hours(val lastRefreshMillis: Long, val remainingMillis: Long) : SyncOutcome
+}
+
 class CurrencyRepository(
     private val context: Context,
     private val dao: CurrencyDao = AppDatabase.getDatabase(context).currencyDao(),
     private val api: CurrencyApiService = RetrofitClient.apiService,
-    val preferences: PreferencesManager = PreferencesManager(context)
+    val preferences: PreferencesManager = PreferencesManager(context),
+    private val networkChecker: (() -> Boolean)? = null,
+    private val clock: () -> Long = { System.currentTimeMillis() }
 ) {
 
     companion object {
         private val defaultPairsMutex = Mutex()
+        private val syncMutex = Mutex()
     }
 
     val allRatesFlow: Flow<List<CurrencyRateEntity>> = dao.getAllRates()
@@ -37,6 +45,7 @@ class CurrencyRepository(
     val latestTimestampFlow: Flow<Long?> = dao.getLatestTimestampFlow()
 
     private fun isOnline(): Boolean {
+        networkChecker?.let { return it() }
         val connectivityManager =
             context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
                 ?: return false
@@ -45,50 +54,103 @@ class CurrencyRepository(
         return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
-    suspend fun syncRates(force: Boolean = false): Result<Int> = withContext(Dispatchers.IO) {
-        val now = System.currentTimeMillis()
-        val cadenceMinutes = preferences.getCadenceMinutes()
-        val lastSync = preferences.getLastSyncTime()
-
-        // Check if cadence dictates we should skip (unless force is requested or no rates exist)
+    /**
+     * Returns the most recent live refresh timestamp across SharedPreferences and Room.
+     * Bundled offline seed rows (44 baseline currencies with prefTimestamp == 0L) return 0L
+     * so a fresh install is recognized as never having been refreshed from the live API.
+     */
+    suspend fun getMostRecentRefreshTimestamp(): Long = withContext(Dispatchers.IO) {
+        val prefTimestamp = preferences.getLastSyncTime()
         val existingRates = dao.getAllRatesSync()
-        if (!force && cadenceMinutes > 0 && existingRates.isNotEmpty()) {
-            val cadenceMillis = cadenceMinutes * 60 * 1000L
-            if (now - lastSync < cadenceMillis) {
-                return@withContext Result.success(existingRates.size)
-            }
+        val hasLiveApiRatesInDb = existingRates.size > CurrencyCatalog.defaultUsdRates.size
+        val dbTimestamp = if (hasLiveApiRatesInDb || prefTimestamp > 0L) {
+            existingRates.maxOfOrNull { it.lastUpdatedMillis } ?: 0L
+        } else {
+            0L
         }
-
-        if (!isOnline()) {
-            // Offline fallback: ensure default baseline exists if database is totally empty
-            if (existingRates.isEmpty()) {
-                seedDefaultRates(now)
-            }
-            return@withContext Result.failure(Exception("Device is offline. Using cached market rates."))
+        val mostRecent = maxOf(prefTimestamp, dbTimestamp)
+        if (mostRecent > prefTimestamp) {
+            preferences.setLastSyncTime(mostRecent)
         }
+        mostRecent
+    }
 
-        try {
-            val response = api.getLatestRates("USD")
-            if (response.isSuccessful && response.body()?.rates != null) {
-                val ratesMap = response.body()!!.rates!!
-                val entities = ratesMap.map { (code, rate) ->
-                    CurrencyRateEntity(
-                        currencyCode = code.uppercase(),
-                        rateToUsd = rate,
-                        lastUpdatedMillis = now
-                    )
+    /**
+     * On app launch, checks the most recent refresh timestamp and automatically syncs
+     * if over 24 hours has passed since the last update (or if never live-synced).
+     */
+    suspend fun syncOnLaunchIfNeeded(): Result<SyncOutcome> = withContext(Dispatchers.IO) {
+        val now = clock()
+        val lastRefresh = getMostRecentRefreshTimestamp()
+        if (!PreferencesManager.hasRefreshCooldownElapsed(lastRefreshMillis = lastRefresh, nowMillis = now)) {
+            val elapsed = (now - lastRefresh).coerceAtLeast(0L)
+            val remaining = (PreferencesManager.MIN_REFRESH_INTERVAL_MILLIS - elapsed).coerceAtLeast(0L)
+            return@withContext Result.success(
+                SyncOutcome.SkippedWithin24Hours(
+                    lastRefreshMillis = lastRefresh,
+                    remainingMillis = remaining
+                )
+            )
+        }
+        syncRates()
+    }
+
+    /**
+     * Fetches live exchange rates while enforcing the strict 24-hour minimum cooldown
+     * so rates are never refreshed more than once per 24 hours.
+     */
+    suspend fun syncRates(): Result<SyncOutcome> = withContext(Dispatchers.IO) {
+        syncMutex.withLock {
+            val now = clock()
+            val existingRates = dao.getAllRatesSync()
+            val lastRefresh = getMostRecentRefreshTimestamp()
+
+            // Hard invariant: NEVER refresh more than once per 24 hours under any circumstance.
+            if (!PreferencesManager.hasRefreshCooldownElapsed(lastRefreshMillis = lastRefresh, nowMillis = now)) {
+                if (existingRates.isEmpty()) {
+                    seedDefaultRates(0L)
                 }
-                dao.insertRates(entities)
-                preferences.setLastSyncTime(now)
-                Result.success(entities.size)
-            } else {
-                if (existingRates.isEmpty()) seedDefaultRates(now)
-                Result.failure(Exception("Server returned status: ${response.code()}"))
+                val elapsed = (now - lastRefresh).coerceAtLeast(0L)
+                val remaining = (PreferencesManager.MIN_REFRESH_INTERVAL_MILLIS - elapsed).coerceAtLeast(0L)
+                return@withLock Result.success(
+                    SyncOutcome.SkippedWithin24Hours(
+                        lastRefreshMillis = lastRefresh,
+                        remainingMillis = remaining
+                    )
+                )
             }
-        } catch (e: Exception) {
-            Log.e("CurrencyRepository", "Sync failed: ${e.message}", e)
-            if (existingRates.isEmpty()) seedDefaultRates(now)
-            Result.failure(e)
+
+            if (!isOnline()) {
+                // Offline fallback: ensure default baseline exists if database is totally empty
+                if (existingRates.isEmpty()) {
+                    seedDefaultRates(0L)
+                }
+                return@withLock Result.failure(Exception("Device is offline. Using cached market rates."))
+            }
+
+            try {
+                val response = api.getLatestRates("USD")
+                if (response.isSuccessful && response.body()?.rates != null) {
+                    val ratesMap = response.body()!!.rates!!
+                    val entities = ratesMap.map { (code, rate) ->
+                        CurrencyRateEntity(
+                            currencyCode = code.uppercase(),
+                            rateToUsd = rate,
+                            lastUpdatedMillis = now
+                        )
+                    }
+                    dao.insertRates(entities)
+                    preferences.setLastSyncTime(now)
+                    Result.success(SyncOutcome.Synced(currencyCount = entities.size, timestampMillis = now))
+                } else {
+                    if (existingRates.isEmpty()) seedDefaultRates(0L)
+                    Result.failure(Exception("Server returned status: ${response.code()}"))
+                }
+            } catch (e: Exception) {
+                Log.e("CurrencyRepository", "Sync failed: ${e.message}", e)
+                if (existingRates.isEmpty()) seedDefaultRates(0L)
+                Result.failure(e)
+            }
         }
     }
 

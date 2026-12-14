@@ -12,6 +12,7 @@ import com.example.data.model.SavedCurrencyPairEntity
 import com.example.data.model.UnitCatalog
 import com.example.data.model.UnitCategory
 import com.example.data.repository.CurrencyRepository
+import com.example.data.repository.SyncOutcome
 import com.example.receiver.CadenceScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,7 +37,7 @@ data class CurrencyUiState(
     val ratesMap: Map<String, Double> = CurrencyCatalog.defaultUsdRates,
     val savedPairs: List<SavedCurrencyPairEntity> = emptyList(),
     val history: List<ConversionHistoryEntity> = emptyList(),
-    val lastUpdatedMillis: Long = System.currentTimeMillis(),
+    val lastUpdatedMillis: Long = 0L,
     val isSyncing: Boolean = false,
     val syncStatusMessage: String? = null,
     val isOffline: Boolean = false,
@@ -117,6 +118,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             baseCurrency = preferences.getDefaultBase(),
             targetCurrency = preferences.getDefaultTarget(),
             marketBaseCurrency = preferences.getMarketBase(),
+            lastUpdatedMillis = preferences.getLastSyncTime(),
             themeMode = preferences.getThemeMode(),
             themeColorId = preferences.getThemeColorId(),
             customThemeColor = preferences.getCustomThemeColor(),
@@ -154,8 +156,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             repository.ensureDefaultPairsExist()
-            syncRates(force = false)
-            CadenceScheduler.scheduleRefresh(getApplication())
+            val latestRefresh = repository.getMostRecentRefreshTimestamp()
+            _uiState.value = _uiState.value.copy(lastUpdatedMillis = latestRefresh)
+            checkAutoRefreshOnLaunch()
         }
 
         // Collect rates from Room
@@ -163,10 +166,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repository.allRatesFlow.collect { entities ->
                 if (entities.isNotEmpty()) {
                     val map = entities.associate { it.currencyCode to it.rateToUsd }
-                    val maxTimestamp = entities.maxOfOrNull { it.lastUpdatedMillis } ?: System.currentTimeMillis()
+                    val prefLastSync = preferences.getLastSyncTime()
+                    val hasLiveApiRates = entities.size > CurrencyCatalog.defaultUsdRates.size
+                    val dbTimestamp = if (hasLiveApiRates || prefLastSync > 0L) {
+                        entities.maxOfOrNull { it.lastUpdatedMillis } ?: 0L
+                    } else {
+                        0L
+                    }
+                    val effectiveTimestamp = maxOf(prefLastSync, dbTimestamp)
                     _uiState.value = _uiState.value.copy(
                         ratesMap = map,
-                        lastUpdatedMillis = maxTimestamp
+                        lastUpdatedMillis = effectiveTimestamp
                     )
                 }
             }
@@ -198,24 +208,59 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         preferences.togglePinCurrency(code)
     }
 
-    fun syncRates(force: Boolean = true) {
+    private val syncInFlightMutex = kotlinx.coroutines.sync.Mutex()
+
+    fun checkAutoRefreshOnLaunch() {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isSyncing = true, syncStatusMessage = null)
-            val result = repository.syncRates(force = force)
-            if (result.isSuccess) {
-                _uiState.value = _uiState.value.copy(
-                    isSyncing = false,
-                    isOffline = false,
-                    syncStatusMessage = null
-                )
-            } else {
-                val errorMsg = result.exceptionOrNull()?.message ?: "Unable to sync."
-                _uiState.value = _uiState.value.copy(
-                    isSyncing = false,
-                    isOffline = true,
-                    syncStatusMessage = "Offline mode. Using cached exchange rates."
-                )
+            val latestRefresh = repository.getMostRecentRefreshTimestamp()
+            if (_uiState.value.lastUpdatedMillis != latestRefresh) {
+                _uiState.value = _uiState.value.copy(lastUpdatedMillis = latestRefresh)
             }
+            if (PreferencesManager.hasRefreshCooldownElapsed(latestRefresh)) {
+                performAutoSync()
+            } else {
+                CadenceScheduler.scheduleRefresh(getApplication())
+            }
+        }
+    }
+
+    private suspend fun performAutoSync() {
+        if (!syncInFlightMutex.tryLock()) return
+        try {
+            _uiState.value = _uiState.value.copy(isSyncing = true, syncStatusMessage = null)
+            val result = repository.syncRates()
+            result.fold(
+                onSuccess = { outcome ->
+                    when (outcome) {
+                        is SyncOutcome.Synced -> {
+                            _uiState.value = _uiState.value.copy(
+                                isSyncing = false,
+                                isOffline = false,
+                                lastUpdatedMillis = outcome.timestampMillis,
+                                syncStatusMessage = null
+                            )
+                            CadenceScheduler.scheduleRefresh(getApplication())
+                        }
+                        is SyncOutcome.SkippedWithin24Hours -> {
+                            _uiState.value = _uiState.value.copy(
+                                isSyncing = false,
+                                lastUpdatedMillis = outcome.lastRefreshMillis,
+                                syncStatusMessage = null
+                            )
+                            CadenceScheduler.scheduleRefresh(getApplication())
+                        }
+                    }
+                },
+                onFailure = {
+                    _uiState.value = _uiState.value.copy(
+                        isSyncing = false,
+                        isOffline = true,
+                        syncStatusMessage = "Offline mode. Using cached exchange rates."
+                    )
+                }
+            )
+        } finally {
+            syncInFlightMutex.unlock()
         }
     }
 
@@ -474,9 +519,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setCadenceMinutes(minutes: Int) {
-        _uiState.value = _uiState.value.copy(cadenceMinutes = minutes)
-        preferences.setCadenceMinutes(minutes)
+        val normalized = PreferencesManager.normalizeCadenceMinutes(minutes)
+        _uiState.value = _uiState.value.copy(cadenceMinutes = normalized)
+        preferences.setCadenceMinutes(normalized)
         CadenceScheduler.scheduleRefresh(getApplication())
+        if (normalized == PreferencesManager.CADENCE_DAILY) {
+            checkAutoRefreshOnLaunch()
+        }
     }
 
     fun setDecimalPlaces(places: Int) {

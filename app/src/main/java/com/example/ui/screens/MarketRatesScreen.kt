@@ -35,7 +35,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -68,7 +67,6 @@ fun MarketRatesScreen(
     onSelectBase: (String) -> Unit,
     onSelectTargetAndOpen: (String) -> Unit,
     onTogglePin: (String) -> Unit = {},
-    onSyncRates: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
@@ -112,18 +110,14 @@ fun MarketRatesScreen(
     }
     val timeFormatter = remember(formatLocale) { SimpleDateFormat("MMM d, HH:mm", formatLocale) }
     val formattedLastUpdate = remember(state.lastUpdatedMillis, timeFormatter) {
-        if (state.lastUpdatedMillis > 0) {
+        if (state.lastUpdatedMillis > 0L) {
             timeFormatter.format(Date(state.lastUpdatedMillis))
         } else {
-            timeFormatter.format(Date())
+            null
         }
     }
 
-    PullToRefreshBox(
-        isRefreshing = state.isSyncing,
-        onRefresh = onSyncRates,
-        modifier = modifier.fillMaxSize()
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -142,8 +136,13 @@ fun MarketRatesScreen(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+                val updatedLabel = when {
+                    formattedLastUpdate == null -> "Offline baseline rates"
+                    state.isOffline -> "Offline • Updated $formattedLastUpdate"
+                    else -> "Updated $formattedLastUpdate"
+                }
                 Text(
-                    text = if (state.isOffline) "Offline • Updated $formattedLastUpdate" else "Updated $formattedLastUpdate",
+                    text = updatedLabel,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("market_rates_updated_timestamp")
