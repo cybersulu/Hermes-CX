@@ -278,4 +278,25 @@ class ExampleRobolectricTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithText("1,234,567").assertExists()
   }
+
+  @Test
+  fun `main activity edge to edge window never uses deprecated short edges cutout mode`() {
+    org.robolectric.Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+      controller.setup()
+      val cutoutMode = controller.get().window.attributes.layoutInDisplayCutoutMode
+      org.junit.Assert.assertNotEquals(
+        android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES,
+        cutoutMode
+      )
+      org.junit.Assert.assertNotEquals(
+        android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER,
+        cutoutMode
+      )
+      assertEquals(
+        android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS,
+        cutoutMode
+      )
+    }
+  }
 }
+
