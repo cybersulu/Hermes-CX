@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,9 +30,6 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.CurrencyCatalog
 import com.example.ui.ActiveInputSource
 import com.example.ui.CurrencyUiState
-import java.text.DecimalFormat
-import java.text.DecimalFormatSymbols
-import java.util.Locale
 
 @Composable
 fun MultiCompareSection(
@@ -57,9 +55,24 @@ fun MultiCompareSection(
             if (comp != 0) comp else a.compareTo(b, ignoreCase = true)
         })
 
-    val formatter = DecimalFormat("#,##0.00", DecimalFormatSymbols(Locale.US))
+    val formatLocale = rememberDeviceFormatLocale()
+    val decimalCount = state.decimalPlaces.coerceIn(2, 4)
+    val formatter = remember(decimalCount, formatLocale) {
+        createLocaleNumberFormatter(
+            minDecimals = decimalCount,
+            maxDecimals = decimalCount,
+            locale = formatLocale
+        )
+    }
+    val rateFormatter = remember(formatLocale) {
+        createLocaleNumberFormatter(
+            minDecimals = 4,
+            maxDecimals = 4,
+            locale = formatLocale
+        )
+    }
     val enteredAmount = state.numericInput
-    val enteredAmountStr = state.inputAmount.ifEmpty { "0" }
+    val enteredAmountStr = formatInputAmountForLocale(state.inputAmount.ifEmpty { "0" }, formatLocale)
 
     Column(modifier = modifier.fillMaxWidth()) {
         if (showHeader) {
@@ -75,7 +88,8 @@ fun MultiCompareSection(
         if (comparisonCodes.isEmpty()) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 12.dp)
@@ -103,9 +117,9 @@ fun MultiCompareSection(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     shadowElevation = 1.dp,
-                    tonalElevation = 1.dp,
+                    tonalElevation = 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 76.dp)
@@ -165,7 +179,7 @@ fun MultiCompareSection(
                                 softWrap = false
                             )
                             Text(
-                                text = "1 $enteredCurrencyCode = ${String.format(Locale.US, "%.4f", rate)}",
+                                text = "1 $enteredCurrencyCode = ${rateFormatter.format(rate)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.outline,
                                 textAlign = TextAlign.End,

@@ -70,11 +70,9 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.CurrencyCatalog
 import com.example.ui.ActiveInputSource
 import com.example.ui.CurrencyUiState
-import java.text.DecimalFormat
-import java.text.DecimalFormatSymbols
+import com.example.ui.theme.blendColors
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -107,15 +105,24 @@ fun RateDisplayCard(
     val baseCurrency = CurrencyCatalog.getCurrency(state.baseCurrency)
     val targetCurrency = CurrencyCatalog.getCurrency(state.targetCurrency)
 
-    val decimalPattern = when (state.decimalPlaces) {
-        3 -> "#,##0.000"
-        4 -> "#,##0.0000"
-        else -> "#,##0.00"
+    val formatLocale = rememberDeviceFormatLocale()
+    val decimalCount = state.decimalPlaces.coerceIn(2, 4)
+    val formatter = remember(decimalCount, formatLocale) {
+        createLocaleNumberFormatter(
+            minDecimals = decimalCount,
+            maxDecimals = decimalCount,
+            locale = formatLocale
+        )
     }
-    val formatter = DecimalFormat(decimalPattern, DecimalFormatSymbols(Locale.US))
-    val rateFormatter = DecimalFormat("#,##0.0000", DecimalFormatSymbols(Locale.US))
-    val timeFormatter = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
-    val formattedLastUpdate = remember(state.lastUpdatedMillis) {
+    val rateFormatter = remember(formatLocale) {
+        createLocaleNumberFormatter(
+            minDecimals = 4,
+            maxDecimals = 4,
+            locale = formatLocale
+        )
+    }
+    val timeFormatter = remember(formatLocale) { SimpleDateFormat("MMM d, HH:mm", formatLocale) }
+    val formattedLastUpdate = remember(state.lastUpdatedMillis, timeFormatter) {
         timeFormatter.format(Date(state.lastUpdatedMillis))
     }
 
@@ -211,7 +218,7 @@ fun RateDisplayCard(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
@@ -222,8 +229,8 @@ fun RateDisplayCard(
             // RATE FORMULA BANNER WITH RIGHT-ALIGNED COPY BUTTON
             Surface(
                 shape = RoundedCornerShape(boxCornerRadius),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("current_exchange_rate_container")
@@ -344,7 +351,7 @@ fun RateDisplayCard(
             // FOREIGN / TARGET CURRENCY ROW (Top Position)
             val isTargetActive = state.activeInputSource == ActiveInputSource.TARGET
             val targetDisplayValue = if (isTargetActive) {
-                state.inputAmount.ifEmpty { "0" }
+                formatInputAmountForLocale(state.inputAmount.ifEmpty { "0" }, formatLocale)
             } else {
                 formatter.format(state.numericTargetAmount)
             }
@@ -359,6 +366,7 @@ fun RateDisplayCard(
                     else -> 18f
                 }
                 val targetFontSize = when {
+                    targetDisplayValue.length > 13 -> (baseMaxFont * 0.56f).sp
                     targetDisplayValue.length > 11 -> (baseMaxFont * 0.65f).sp
                     targetDisplayValue.length > 8 -> (baseMaxFont * 0.75f).sp
                     targetDisplayValue.length > 6 -> (baseMaxFont * 0.86f).sp
@@ -375,9 +383,9 @@ fun RateDisplayCard(
                     // Target / Foreign Currency Selector Capsule
                     Surface(
                         shape = RoundedCornerShape(boxCornerRadius),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                        tonalElevation = 1.dp,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        tonalElevation = 0.dp,
                         modifier = Modifier
                             .weight(1f, fill = false)
                             .heightIn(min = targetRowHeight)
@@ -405,7 +413,7 @@ fun RateDisplayCard(
                                     Icon(
                                         imageVector = Icons.Default.ArrowDropDown,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.outline,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -427,14 +435,18 @@ fun RateDisplayCard(
                         Surface(
                             shape = RoundedCornerShape(boxCornerRadius),
                             color = if (isTargetActive) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (state.isAmountHighlighted) 0.85f else 0.45f)
+                                if (state.isAmountHighlighted) {
+                                    blendColors(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary, 0.14f)
+                                } else {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                }
                             } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                MaterialTheme.colorScheme.surfaceContainer
                             },
                             border = if (isTargetActive) {
-                                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                                BorderStroke(if (state.isAmountHighlighted) 2.5.dp else 2.dp, MaterialTheme.colorScheme.primary)
                             } else {
-                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                             },
                             modifier = Modifier
                                 .heightIn(min = minRowHeight)
@@ -566,7 +578,7 @@ fun RateDisplayCard(
             // BASE CURRENCY ROW (Bottom Position)
             val isBaseActive = state.activeInputSource == ActiveInputSource.BASE
             val baseDisplayValue = if (isBaseActive) {
-                state.inputAmount.ifEmpty { "0" }
+                formatInputAmountForLocale(state.inputAmount.ifEmpty { "0" }, formatLocale)
             } else {
                 formatter.format(state.numericBaseAmount)
             }
@@ -581,6 +593,7 @@ fun RateDisplayCard(
                     else -> 18f
                 }
                 val baseFontSize = when {
+                    baseDisplayValue.length > 13 -> (baseMaxFont * 0.56f).sp
                     baseDisplayValue.length > 11 -> (baseMaxFont * 0.65f).sp
                     baseDisplayValue.length > 8 -> (baseMaxFont * 0.75f).sp
                     baseDisplayValue.length > 6 -> (baseMaxFont * 0.86f).sp
@@ -597,9 +610,9 @@ fun RateDisplayCard(
                     // Base Currency Selector Capsule
                     Surface(
                         shape = RoundedCornerShape(boxCornerRadius),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                        tonalElevation = 1.dp,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        tonalElevation = 0.dp,
                         modifier = Modifier
                             .weight(1f, fill = false)
                             .heightIn(min = baseRowHeight)
@@ -627,7 +640,7 @@ fun RateDisplayCard(
                                     Icon(
                                         imageVector = Icons.Default.ArrowDropDown,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.outline,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -649,14 +662,18 @@ fun RateDisplayCard(
                         Surface(
                             shape = RoundedCornerShape(boxCornerRadius),
                             color = if (isBaseActive) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (state.isAmountHighlighted) 0.85f else 0.45f)
+                                if (state.isAmountHighlighted) {
+                                    blendColors(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary, 0.14f)
+                                } else {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                }
                             } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                MaterialTheme.colorScheme.surfaceContainer
                             },
                             border = if (isBaseActive) {
-                                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                                BorderStroke(if (state.isAmountHighlighted) 2.5.dp else 2.dp, MaterialTheme.colorScheme.primary)
                             } else {
-                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                             },
                             modifier = Modifier
                                 .heightIn(min = minRowHeight)
@@ -757,7 +774,8 @@ fun RateDisplayCard(
                 Spacer(modifier = Modifier.height(if (compactLevel >= 2) 5.dp else 8.dp))
                 Surface(
                     shape = RoundedCornerShape(if (compactLevel >= 2) 10.dp else 12.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(

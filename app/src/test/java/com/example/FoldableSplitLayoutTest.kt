@@ -272,5 +272,164 @@ class FoldableSplitLayoutTest {
             assertTrue("Compact landscape: expected usable key height (>= 28dp) for $tag, got ${bounds.height}", bounds.height >= 28.dp)
         }
     }
+
+    @Test
+    fun `compact bottom navigation bar has reduced height while preserving accessible tab selection`() {
+        var selectedIndex by mutableStateOf(0)
+
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                CompactBottomNavigationBar(
+                    currentScreenIndex = selectedIndex,
+                    onSelectScreen = { selectedIndex = it }
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        val barBounds = composeTestRule.onNodeWithTag("bottom_nav_bar").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected compact bottom bar height < 62dp (reduced from M3 80dp default), got ${barBounds.height}",
+            barBounds.height < 62.dp
+        )
+        assertTrue(
+            "Expected compact bottom bar height >= 48dp for accessible touch targets, got ${barBounds.height}",
+            barBounds.height >= 48.dp
+        )
+
+        composeTestRule.onNodeWithTag("nav_units").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(2, selectedIndex)
+    }
+
+    @Test
+    fun `all 12 keypad buttons maintain identical width and height within grid and across Currency and Units screens`() {
+        val allKeyTags = listOf(
+            "keypad_1", "keypad_2", "keypad_3",
+            "keypad_4", "keypad_5", "keypad_6",
+            "keypad_7", "keypad_8", "keypad_9",
+            "keypad_0", "keypad_.", "keypad_del"
+        )
+
+        var mode by mutableStateOf(0)
+        // 0 = Portrait Currency simple
+        // 1 = Portrait Currency long amount + strip + fee
+        // 2 = Portrait Units
+        // 3 = Foldable split Currency (fee + saved pairs)
+        // 4 = Foldable split Units
+
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                val containerSize = if (mode <= 2) {
+                    Modifier.size(width = 392.dp, height = 680.dp)
+                } else {
+                    Modifier.size(width = 841.dp, height = 597.dp)
+                }
+                Box(modifier = containerSize) {
+                    when (mode) {
+                        0 -> CurrencyScreen(
+                            state = CurrencyUiState(
+                                baseCurrency = "USD",
+                                targetCurrency = "EUR",
+                                inputAmount = "5",
+                                feeEnabled = false,
+                                savedPairs = emptyList()
+                            ),
+                            onBaseCurrencyChange = {},
+                            onTargetCurrencyChange = {},
+                            onSwap = {},
+                            onKeypadPress = {},
+                            onToggleSavePair = {},
+                            onSyncRates = {}
+                        )
+                        1, 3 -> CurrencyScreen(
+                            state = CurrencyUiState(
+                                baseCurrency = "USD",
+                                targetCurrency = "EUR",
+                                inputAmount = "123456789.50",
+                                feeEnabled = true,
+                                feePercent = 2.5,
+                                savedPairs = listOf(
+                                    com.example.data.model.SavedCurrencyPairEntity(id = 1L, baseCurrency = "USD", targetCurrency = "EUR"),
+                                    com.example.data.model.SavedCurrencyPairEntity(id = 2L, baseCurrency = "GBP", targetCurrency = "JPY")
+                                )
+                            ),
+                            onBaseCurrencyChange = {},
+                            onTargetCurrencyChange = {},
+                            onSwap = {},
+                            onKeypadPress = {},
+                            onToggleSavePair = {},
+                            onSyncRates = {}
+                        )
+                        else -> UnitsScreen(
+                            state = UnitsUiState(),
+                            onCategoryChange = {},
+                            onFromUnitChange = {},
+                            onToUnitChange = {},
+                            onSwapUnits = {},
+                            onKeypadPress = {},
+                            onFromAmountClick = {},
+                            onToAmountClick = {}
+                        )
+                    }
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        val portraitFirstBounds = composeTestRule.onNodeWithTag("keypad_1").getUnclippedBoundsInRoot()
+        val expectedPortraitWidth = portraitFirstBounds.width
+        val expectedPortraitHeight = portraitFirstBounds.height
+
+        for (currentMode in 0..2) {
+            mode = currentMode
+            composeTestRule.waitForIdle()
+
+            for (tag in allKeyTags) {
+                val bounds = composeTestRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+                assertEquals(
+                    "Portrait mode $currentMode: expected $tag width ($expectedPortraitWidth) to match keypad_1, got ${bounds.width}",
+                    expectedPortraitWidth.value,
+                    bounds.width.value,
+                    0.05f
+                )
+                assertEquals(
+                    "Portrait mode $currentMode: expected $tag height ($expectedPortraitHeight) to match keypad_1, got ${bounds.height}",
+                    expectedPortraitHeight.value,
+                    bounds.height.value,
+                    0.05f
+                )
+            }
+        }
+
+        mode = 3
+        composeTestRule.waitForIdle()
+        val foldableFirstBounds = composeTestRule.onNodeWithTag("keypad_1").getUnclippedBoundsInRoot()
+        val expectedFoldableWidth = foldableFirstBounds.width
+        val expectedFoldableHeight = foldableFirstBounds.height
+
+        for (currentMode in 3..4) {
+            mode = currentMode
+            composeTestRule.waitForIdle()
+
+            for (tag in allKeyTags) {
+                val bounds = composeTestRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+                assertEquals(
+                    "Foldable mode $currentMode: expected $tag width ($expectedFoldableWidth) to match keypad_1, got ${bounds.width}",
+                    expectedFoldableWidth.value,
+                    bounds.width.value,
+                    0.05f
+                )
+                assertEquals(
+                    "Foldable mode $currentMode: expected $tag height ($expectedFoldableHeight) to match keypad_1, got ${bounds.height}",
+                    expectedFoldableHeight.value,
+                    bounds.height.value,
+                    0.05f
+                )
+            }
+        }
+    }
 }
 

@@ -27,6 +27,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,11 +56,10 @@ import com.example.data.model.CurrencyCatalog
 import com.example.ui.CurrencyUiState
 import com.example.ui.components.CurrencySelectSheet
 import kotlinx.coroutines.launch
-import java.text.DecimalFormat
-import java.text.DecimalFormatSymbols
+import com.example.ui.components.createLocaleNumberFormatter
+import com.example.ui.components.rememberDeviceFormatLocale
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,9 +106,12 @@ fun MarketRatesScreen(
     }
 
     val baseCurrency = CurrencyCatalog.getCurrency(state.marketBaseCurrency)
-    val rateFormatter = DecimalFormat("#,##0.0000", DecimalFormatSymbols(Locale.US))
-    val timeFormatter = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
-    val formattedLastUpdate = remember(state.lastUpdatedMillis) {
+    val formatLocale = rememberDeviceFormatLocale()
+    val rateFormatter = remember(formatLocale) {
+        createLocaleNumberFormatter(minDecimals = 4, maxDecimals = 4, locale = formatLocale)
+    }
+    val timeFormatter = remember(formatLocale) { SimpleDateFormat("MMM d, HH:mm", formatLocale) }
+    val formattedLastUpdate = remember(state.lastUpdatedMillis, timeFormatter) {
         if (state.lastUpdatedMillis > 0) {
             timeFormatter.format(Date(state.lastUpdatedMillis))
         } else {
@@ -151,6 +154,7 @@ fun MarketRatesScreen(
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
                 modifier = Modifier
                     .clip(RoundedCornerShape(16.dp))
                     .clickable {
@@ -201,8 +205,10 @@ fun MarketRatesScreen(
             },
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
                 focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                unfocusedBorderColor = MaterialTheme.colorScheme.outline
             ),
             singleLine = true
         )
@@ -215,11 +221,32 @@ fun MarketRatesScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             items(regions) { region ->
+                val isSelected = selectedRegion == region
                 FilterChip(
-                    selected = selectedRegion == region,
+                    selected = isSelected,
                     onClick = { selectedRegion = region },
-                    label = { Text(region, fontSize = 13.sp) },
-                    shape = RoundedCornerShape(12.dp)
+                    label = {
+                        Text(
+                            region,
+                            fontSize = 13.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = isSelected,
+                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                        selectedBorderColor = MaterialTheme.colorScheme.primary,
+                        borderWidth = 1.dp,
+                        selectedBorderWidth = 1.5.dp
+                    )
                 )
             }
         }
@@ -235,18 +262,22 @@ fun MarketRatesScreen(
                 val fromToUsd = if (state.marketBaseCurrency == "USD") 1.0 else state.ratesMap[state.marketBaseCurrency] ?: 1.0
                 val toToUsd = if (currency.code == "USD") 1.0 else state.ratesMap[currency.code] ?: 1.0
                 val rate = if (fromToUsd != 0.0) toToUsd / fromToUsd else 1.0
+                val isMarketBase = currency.code == state.marketBaseCurrency
 
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = if (currency.code == state.marketBaseCurrency) {
-                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)
+                        containerColor = if (isMarketBase) {
+                            MaterialTheme.colorScheme.primaryContainer
                         } else {
                             MaterialTheme.colorScheme.surface
                         }
                     ),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    border = BorderStroke(
+                        if (isMarketBase) 1.5.dp else 1.dp,
+                        if (isMarketBase) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = if (isMarketBase) 0.dp else 1.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 80.dp)
@@ -276,13 +307,13 @@ fun MarketRatesScreen(
                                         text = currency.code,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = if (isMarketBase) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = "(${currency.symbol})",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.outline
+                                        color = if (isMarketBase) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.outline
                                     )
                                 }
                                 Text(
@@ -334,7 +365,7 @@ fun MarketRatesScreen(
                                 Icon(
                                     imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
                                     contentDescription = if (isPinned) "Unpin currency" else "Pin currency",
-                                    tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                                    tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }

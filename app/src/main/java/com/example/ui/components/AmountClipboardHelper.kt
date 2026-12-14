@@ -4,7 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
@@ -12,6 +14,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -19,8 +22,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 
-fun copyAmountToClipboard(context: Context, label: String, displayAmount: String) {
-    val cleanAmount = displayAmount.replace(",", "").trim()
+import java.text.DecimalFormatSymbols
+import java.util.Locale
+
+fun copyAmountToClipboard(
+    context: Context,
+    label: String,
+    displayAmount: String,
+    locale: Locale = Locale.getDefault(Locale.Category.FORMAT)
+) {
+    val cleanAmount = normalizeFormattedAmountForClipboard(displayAmount, locale)
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     clipboard.setPrimaryClip(ClipData.newPlainText(label, cleanAmount))
     Toast.makeText(context, "Copied: $cleanAmount", Toast.LENGTH_SHORT).show()
@@ -35,9 +46,14 @@ fun readClipboardText(context: Context): String? {
 
 /**
  * Extracts a clean numeric string from clipboard text (handles currency symbols,
- * unit suffixes, thousands separators, and comma decimal separators).
+ * unit suffixes, thousands separators across locales, and comma/dot decimal separators).
  */
-fun parseClipboardAmount(raw: String, allowNegative: Boolean = false, maxLength: Int = 12): String? {
+fun parseClipboardAmount(
+    raw: String,
+    allowNegative: Boolean = false,
+    maxLength: Int = 12,
+    locale: Locale = Locale.getDefault(Locale.Category.FORMAT)
+): String? {
     val sanitizedSpaces = raw
         .replace('\u00A0', ' ')
         .replace('\u202F', ' ')
@@ -45,17 +61,21 @@ fun parseClipboardAmount(raw: String, allowNegative: Boolean = false, maxLength:
         .trim()
 
     val regex = if (allowNegative) {
-        Regex("-?\\d[\\d.,]*")
+        Regex("-?\\d(?:[\\d.,'\\u2019]| (?=\\d))*")
     } else {
-        Regex("\\d[\\d.,]*")
+        Regex("\\d(?:[\\d.,'\\u2019]| (?=\\d))*")
     }
     val match = regex.find(sanitizedSpaces)?.value ?: return null
 
     val isNegative = allowNegative && match.startsWith("-")
-    val unsigned = if (isNegative) match.removePrefix("-") else match
+    val unsigned = (if (isNegative) match.removePrefix("-") else match)
+        .replace(" ", "")
+        .replace("'", "")
+        .replace("\u2019", "")
 
     val hasDot = unsigned.contains('.')
     val hasComma = unsigned.contains(',')
+    val localeDecimalSep = DecimalFormatSymbols.getInstance(locale).decimalSeparator
 
     var normalized = when {
         hasDot && hasComma -> {
@@ -70,10 +90,19 @@ fun parseClipboardAmount(raw: String, allowNegative: Boolean = false, maxLength:
         hasComma -> {
             val commaCount = unsigned.count { it == ',' }
             val digitsAfterComma = unsigned.substringAfterLast(',').length
-            if (commaCount == 1 && digitsAfterComma in 1..2) {
+            if (commaCount == 1 && (localeDecimalSep == ',' || digitsAfterComma in 1..2)) {
                 unsigned.replace(',', '.')
             } else {
                 unsigned.replace(",", "")
+            }
+        }
+        hasDot -> {
+            val dotCount = unsigned.count { it == '.' }
+            if (dotCount > 1) {
+                // Multiple dots are thousand separators (e.g. 1.234.567 -> 1234567)
+                unsigned.replace(".", "")
+            } else {
+                unsigned
             }
         }
         else -> unsigned
@@ -130,14 +159,26 @@ fun AmountContextMenu(
     onPasteAmount: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val formatLocale = rememberDeviceFormatLocale()
+
+    val itemColors = MenuDefaults.itemColors(
+        textColor = MaterialTheme.colorScheme.onSurface,
+        leadingIconColor = MaterialTheme.colorScheme.primary
+    )
 
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(14.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        shadowElevation = 4.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.testTag("${tagPrefix}_amount_menu")
     ) {
         DropdownMenuItem(
             text = { Text("Copy") },
+            colors = itemColors,
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Default.ContentCopy,
@@ -148,12 +189,13 @@ fun AmountContextMenu(
             },
             onClick = {
                 onDismiss()
-                copyAmountToClipboard(context, clipboardLabel, amountToCopy)
+                copyAmountToClipboard(context, clipboardLabel, amountToCopy, formatLocale)
             },
             modifier = Modifier.testTag("${tagPrefix}_menu_copy")
         )
         DropdownMenuItem(
             text = { Text("Paste") },
+            colors = itemColors,
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Default.ContentPaste,
@@ -169,7 +211,7 @@ fun AmountContextMenu(
                     Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
                     return@DropdownMenuItem
                 }
-                val parsed = parseClipboardAmount(raw, allowNegative = allowNegative)
+                val parsed = parseClipboardAmount(raw, allowNegative = allowNegative, locale = formatLocale)
                 if (parsed == null) {
                     Toast.makeText(context, "No valid number found in clipboard", Toast.LENGTH_SHORT).show()
                 } else {

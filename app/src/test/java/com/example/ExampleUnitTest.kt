@@ -461,4 +461,206 @@ class ExampleUnitTest {
         assertEquals("Version 1.0", versionText)
         assertFalse(versionText.contains("Offline Ready"))
     }
+
+    private fun srgbToLinear(c: Float): Double {
+        return if (c <= 0.04045f) {
+            c / 12.92
+        } else {
+            Math.pow((c + 0.055) / 1.055, 2.4)
+        }
+    }
+
+    private fun wcagRelativeLuminance(color: androidx.compose.ui.graphics.Color): Double {
+        val r = srgbToLinear(color.red)
+        val g = srgbToLinear(color.green)
+        val b = srgbToLinear(color.blue)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+
+    private fun wcagContrastRatio(
+        fg: androidx.compose.ui.graphics.Color,
+        bg: androidx.compose.ui.graphics.Color
+    ): Double {
+        val l1 = wcagRelativeLuminance(fg)
+        val l2 = wcagRelativeLuminance(bg)
+        val lighter = maxOf(l1, l2)
+        val darker = minOf(l1, l2)
+        return (lighter + 0.05) / (darker + 0.05)
+    }
+
+    @Test
+    fun testLightThemePalettesApplyConsistentHueHierarchyAndContrast() {
+        val customOrange = androidx.compose.ui.graphics.Color(0xFFF97316)
+        val allLightSchemes = com.example.ui.theme.PRESET_THEMES.associate { it.id to it.lightScheme } +
+            ("custom_orange" to com.example.ui.theme.generateCustomColorScheme(customOrange, isDark = false))
+
+        // Every palette must produce distinct light backgrounds and high-container tints (no shared blue-slate base)
+        val uniqueBackgrounds = allLightSchemes.values.map { it.background }.toSet()
+        val uniqueHighContainers = allLightSchemes.values.map { it.surfaceContainerHigh }.toSet()
+        assertEquals("Expected every light theme to have a distinct hue-tinted background", allLightSchemes.size, uniqueBackgrounds.size)
+        assertEquals("Expected every light theme to have a distinct surfaceContainerHigh", allLightSchemes.size, uniqueHighContainers.size)
+
+        for ((id, scheme) in allLightSchemes) {
+            // No M3 baseline purple fallbacks
+            assertFalse("$id light surfaceBright should not be M3 purple", scheme.surfaceBright == androidx.compose.ui.graphics.Color(0xFFFEF7FF))
+            assertFalse("$id light surfaceDim should not be M3 purple", scheme.surfaceDim == androidx.compose.ui.graphics.Color(0xFFDED8E1))
+            assertFalse("$id light inversePrimary should not be M3 purple", scheme.inversePrimary == androidx.compose.ui.graphics.Color(0xFFD0BCFF))
+            assertEquals("$id light surfaceTint should equal primary", scheme.primary, scheme.surfaceTint)
+
+            // Stepped light luminance hierarchy
+            val lumLowest = wcagRelativeLuminance(scheme.surfaceContainerLowest)
+            val lumSurface = wcagRelativeLuminance(scheme.surface)
+            val lumLow = wcagRelativeLuminance(scheme.surfaceContainerLow)
+            val lumBg = wcagRelativeLuminance(scheme.background)
+            val lumHigh = wcagRelativeLuminance(scheme.surfaceContainerHigh)
+            val lumHighest = wcagRelativeLuminance(scheme.surfaceContainerHighest)
+            val lumOutlineVar = wcagRelativeLuminance(scheme.outlineVariant)
+
+            assertTrue("$id light: surface ($lumSurface) <= lowest ($lumLowest)", lumSurface <= lumLowest)
+            assertTrue("$id light: low ($lumLow) < surface ($lumSurface)", lumLow < lumSurface)
+            assertTrue("$id light: background ($lumBg) < low ($lumLow)", lumBg < lumLow)
+            assertTrue("$id light: high ($lumHigh) < background ($lumBg)", lumHigh < lumBg)
+            assertTrue("$id light: highest ($lumHighest) < high ($lumHigh)", lumHighest < lumHigh)
+            assertTrue("$id light: outlineVariant ($lumOutlineVar) < highest ($lumHighest)", lumOutlineVar < lumHighest)
+
+            // Accessibility contrast ratios
+            assertTrue("$id light onSurface/surface contrast >= 10", wcagContrastRatio(scheme.onSurface, scheme.surface) >= 10.0)
+            assertTrue("$id light onSurfaceVariant/surface contrast >= 6", wcagContrastRatio(scheme.onSurfaceVariant, scheme.surface) >= 6.0)
+            assertTrue("$id light onPrimary/primary contrast >= 4.5", wcagContrastRatio(scheme.onPrimary, scheme.primary) >= 4.5)
+            assertTrue("$id light onPrimaryContainer/primaryContainer contrast >= 7", wcagContrastRatio(scheme.onPrimaryContainer, scheme.primaryContainer) >= 7.0)
+            assertTrue("$id light onSecondaryContainer/secondaryContainer contrast >= 7", wcagContrastRatio(scheme.onSecondaryContainer, scheme.secondaryContainer) >= 7.0)
+        }
+
+        // Verify hue alignment across background, surfaceContainerHigh, outlineVariant, and secondaryContainer (zero residual blue bias)
+        val amber = allLightSchemes.getValue("amber")
+        for (c in listOf(amber.background, amber.surfaceContainerHigh, amber.outlineVariant, amber.secondaryContainer)) {
+            assertTrue("Amber light token $c must be warm (red > blue)", c.red > c.blue + 0.04f)
+        }
+
+        val ruby = allLightSchemes.getValue("ruby")
+        for (c in listOf(ruby.background, ruby.surfaceContainerHigh, ruby.outlineVariant, ruby.secondaryContainer)) {
+            assertTrue("Ruby light token $c must be rose/crimson (red > green and red > blue)", c.red > c.green && c.red > c.blue)
+        }
+
+        val emerald = allLightSchemes.getValue("emerald")
+        for (c in listOf(emerald.background, emerald.surfaceContainerHigh, emerald.outlineVariant, emerald.secondaryContainer)) {
+            assertTrue("Emerald light token $c must be green (green > red and green > blue)", c.green > c.red && c.green > c.blue)
+        }
+
+        val violet = allLightSchemes.getValue("violet")
+        for (c in listOf(violet.background, violet.surfaceContainerHigh, violet.outlineVariant, violet.secondaryContainer)) {
+            assertTrue("Violet light token $c must be violet (blue > green and red > green)", c.blue > c.green && c.red > c.green)
+        }
+
+        val ocean = allLightSchemes.getValue("ocean")
+        for (c in listOf(ocean.background, ocean.surfaceContainerHigh, ocean.outlineVariant, ocean.secondaryContainer)) {
+            assertTrue("Ocean light token $c must be ocean-blue (blue > green > red)", c.blue > c.green && c.green > c.red)
+        }
+
+        val customWarm = allLightSchemes.getValue("custom_orange")
+        for (c in listOf(customWarm.background, customWarm.surfaceContainerHigh, customWarm.outlineVariant, customWarm.secondaryContainer)) {
+            assertTrue("Custom orange light token $c must be warm (red > blue)", c.red > c.blue + 0.04f)
+        }
+    }
+
+    @Test
+    fun testDarkThemePalettesApplyConsistentHueHierarchyAndContrast() {
+        val customOrange = androidx.compose.ui.graphics.Color(0xFFF97316)
+        val allDarkSchemes = com.example.ui.theme.PRESET_THEMES.associate { it.id to it.darkScheme } +
+            ("custom_orange" to com.example.ui.theme.generateCustomColorScheme(customOrange, isDark = true))
+
+        val uniqueSurfaces = allDarkSchemes.values.map { it.surface }.toSet()
+        assertEquals("Expected every dark theme to have a distinct hue-matched surface", allDarkSchemes.size, uniqueSurfaces.size)
+
+        for ((id, scheme) in allDarkSchemes) {
+            // No M3 baseline purple fallbacks
+            assertFalse("$id dark surfaceBright should not be M3 purple", scheme.surfaceBright == androidx.compose.ui.graphics.Color(0xFF3B383E))
+            assertFalse("$id dark surfaceDim should not be M3 purple", scheme.surfaceDim == androidx.compose.ui.graphics.Color(0xFF141218))
+            assertFalse("$id dark inversePrimary should not be M3 purple", scheme.inversePrimary == androidx.compose.ui.graphics.Color(0xFF6750A4))
+            assertEquals("$id dark surfaceTint should equal primary", scheme.primary, scheme.surfaceTint)
+
+            // Stepped dark luminance hierarchy
+            val lumLowest = wcagRelativeLuminance(scheme.surfaceContainerLowest)
+            val lumBg = wcagRelativeLuminance(scheme.background)
+            val lumLow = wcagRelativeLuminance(scheme.surfaceContainerLow)
+            val lumSurface = wcagRelativeLuminance(scheme.surface)
+            val lumContainer = wcagRelativeLuminance(scheme.surfaceContainer)
+            val lumHigh = wcagRelativeLuminance(scheme.surfaceContainerHigh)
+            val lumHighest = wcagRelativeLuminance(scheme.surfaceContainerHighest)
+
+            assertTrue("$id dark: lowest ($lumLowest) < background ($lumBg)", lumLowest < lumBg)
+            assertTrue("$id dark: background ($lumBg) < low ($lumLow)", lumBg < lumLow)
+            assertTrue("$id dark: low ($lumLow) < surface ($lumSurface)", lumLow < lumSurface)
+            assertTrue("$id dark: surface ($lumSurface) < container ($lumContainer)", lumSurface < lumContainer)
+            assertTrue("$id dark: container ($lumContainer) < high ($lumHigh)", lumContainer < lumHigh)
+            assertTrue("$id dark: high ($lumHigh) < highest ($lumHighest)", lumHigh < lumHighest)
+
+            // Accessibility contrast ratios
+            assertTrue("$id dark onSurface/surface contrast >= 10", wcagContrastRatio(scheme.onSurface, scheme.surface) >= 10.0)
+            assertTrue("$id dark onSurfaceVariant/surface contrast >= 6", wcagContrastRatio(scheme.onSurfaceVariant, scheme.surface) >= 6.0)
+            assertTrue("$id dark onPrimary/primary contrast >= 4.5", wcagContrastRatio(scheme.onPrimary, scheme.primary) >= 4.5)
+            assertTrue("$id dark onPrimaryContainer/primaryContainer contrast >= 6.5", wcagContrastRatio(scheme.onPrimaryContainer, scheme.primaryContainer) >= 6.5)
+            assertTrue("$id dark onSecondaryContainer/secondaryContainer contrast >= 6.5", wcagContrastRatio(scheme.onSecondaryContainer, scheme.secondaryContainer) >= 6.5)
+        }
+
+        // Confirm Emerald Dark secondary tokens are cohesive green (not cyan-blue)
+        val emeraldDark = allDarkSchemes.getValue("emerald")
+        assertTrue(
+            "Emerald dark secondaryContainer must be emerald-green (green > blue and green > red)",
+            emeraldDark.secondaryContainer.green > emeraldDark.secondaryContainer.blue &&
+                emeraldDark.secondaryContainer.green > emeraldDark.secondaryContainer.red
+        )
+
+        // Confirm Custom Orange Dark has warm secondary and surface tokens (no blue bias)
+        val customWarmDark = allDarkSchemes.getValue("custom_orange")
+        for (c in listOf(customWarmDark.surface, customWarmDark.surfaceVariant, customWarmDark.secondary, customWarmDark.secondaryContainer)) {
+            assertTrue("Custom orange dark token $c must be warm (red > blue)", c.red > c.blue)
+        }
+
+        // Confirm Charcoal Dark is sleek low-saturation graphite rather than navy blue
+        val charcoalDark = allDarkSchemes.getValue("charcoal")
+        val oceanDark = allDarkSchemes.getValue("ocean")
+        val charcoalBlueDelta = charcoalDark.surfaceVariant.blue - charcoalDark.surfaceVariant.red
+        val oceanBlueDelta = oceanDark.surfaceVariant.blue - oceanDark.surfaceVariant.red
+        assertTrue(
+            "Charcoal dark surfaceVariant blue delta ($charcoalBlueDelta) must be noticeably lower than Ocean dark ($oceanBlueDelta)",
+            charcoalBlueDelta < oceanBlueDelta * 0.5f
+        )
+    }
+
+    @Test
+    fun testLocaleThousandSeparatorsAndClipboardNormalization() {
+        // US locale: comma thousand separator, dot decimal separator
+        assertEquals("1,234,567", com.example.ui.components.formatInputAmountForLocale("1234567", java.util.Locale.US))
+        assertEquals("1,234.", com.example.ui.components.formatInputAmountForLocale("1234.", java.util.Locale.US))
+        assertEquals("1,234.05", com.example.ui.components.formatInputAmountForLocale("1234.05", java.util.Locale.US))
+        assertEquals("-9,876.50", com.example.ui.components.formatInputAmountForLocale("-9876.50", java.util.Locale.US))
+        assertEquals("12,345.60", com.example.ui.components.formatCalculatedAmountForLocale(12345.6, 2, 2, java.util.Locale.US))
+
+        // German locale: dot thousand separator, comma decimal separator
+        assertEquals("1.234.567", com.example.ui.components.formatInputAmountForLocale("1234567", java.util.Locale.GERMANY))
+        assertEquals("1.234,", com.example.ui.components.formatInputAmountForLocale("1234.", java.util.Locale.GERMANY))
+        assertEquals("1.234,05", com.example.ui.components.formatInputAmountForLocale("1234.05", java.util.Locale.GERMANY))
+        assertEquals("12.345,60", com.example.ui.components.formatCalculatedAmountForLocale(12345.6, 2, 2, java.util.Locale.GERMANY))
+
+        // French locale: space/narrow-nbsp thousand separator, comma decimal separator
+        val frFormatted = com.example.ui.components.formatInputAmountForLocale("1234567.89", java.util.Locale.FRANCE)
+        val frGrouping = java.text.DecimalFormatSymbols.getInstance(java.util.Locale.FRANCE).groupingSeparator
+        assertEquals("1${frGrouping}234${frGrouping}567,89", frFormatted)
+
+        // Clipboard normalization strips grouping separators cleanly across all locales
+        assertEquals("1234567.89", com.example.ui.components.normalizeFormattedAmountForClipboard("1,234,567.89", java.util.Locale.US))
+        assertEquals("1234567.89", com.example.ui.components.normalizeFormattedAmountForClipboard("1.234.567,89", java.util.Locale.GERMANY))
+        assertEquals("1234567.89", com.example.ui.components.normalizeFormattedAmountForClipboard(frFormatted, java.util.Locale.FRANCE))
+        assertEquals("-9876.50", com.example.ui.components.normalizeFormattedAmountForClipboard("-9.876,50", java.util.Locale.GERMANY))
+
+        // Clipboard paste parsing handles locale-specific grouping and decimal commas
+        assertEquals("1234567.89", com.example.ui.components.parseClipboardAmount("1,234,567.89", locale = java.util.Locale.US))
+        assertEquals("1234567.89", com.example.ui.components.parseClipboardAmount("1.234.567,89 €", locale = java.util.Locale.GERMANY))
+        assertEquals("1234567", com.example.ui.components.parseClipboardAmount("1.234.567", locale = java.util.Locale.GERMANY))
+        assertEquals("12.3456", com.example.ui.components.parseClipboardAmount("12,3456", locale = java.util.Locale.GERMANY))
+        assertEquals("1234.56", com.example.ui.components.parseClipboardAmount(frFormatted, locale = java.util.Locale.FRANCE)?.let {
+            com.example.ui.components.parseClipboardAmount("1\u202F234,56", locale = java.util.Locale.FRANCE)
+        })
+    }
 }

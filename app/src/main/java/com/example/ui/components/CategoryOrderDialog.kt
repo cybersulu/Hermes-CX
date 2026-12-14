@@ -145,6 +145,10 @@ fun CategoryOrderDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        tonalElevation = 0.dp,
         modifier = Modifier.testTag("category_order_dialog"),
         title = {
             Row(
@@ -243,19 +247,19 @@ fun CategoryOrderDialog(
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = when {
-                                    isDragging -> MaterialTheme.colorScheme.primaryContainer
-                                    isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                    isDragging || isSelected -> MaterialTheme.colorScheme.primaryContainer
+                                    else -> MaterialTheme.colorScheme.surfaceContainerLow
                                 },
                                 border = BorderStroke(
-                                    width = if (isDragging) 1.5.dp else 1.dp,
+                                    width = if (isDragging || isSelected) 1.5.dp else 1.dp,
                                     color = if (isDragging || isSelected) {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                                        MaterialTheme.colorScheme.primary
                                     } else {
-                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                        MaterialTheme.colorScheme.outlineVariant
                                     }
                                 ),
                                 shadowElevation = if (isDragging) 6.dp else 0.dp,
+                                tonalElevation = 0.dp,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .zIndex(if (isDragging) 1f else 0f)
@@ -320,7 +324,7 @@ fun CategoryOrderDialog(
                                         text = category.displayName,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = if (isDragging || isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = if (isDragging || isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)

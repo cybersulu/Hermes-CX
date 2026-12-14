@@ -79,21 +79,80 @@ fun computeCompactLevel(
 }
 
 /**
+ * Computes a consistent target keypad button height from the overall screen/container dimensions
+ * so all keypad buttons maintain the same height and width across Currency and Units screens,
+ * while typing short/long numbers, and regardless of whether optional strips or fee banners are shown.
+ */
+fun computeTargetKeypadButtonHeight(
+    containerHeight: Dp,
+    paneWidth: Dp,
+    isSplitScreen: Boolean,
+    isCompactLandscape: Boolean = false
+): Dp {
+    val heightRatio = when {
+        isCompactLandscape -> 0.135f
+        isSplitScreen -> 0.082f
+        else -> 0.078f
+    }
+    val fromHeight = (containerHeight * heightRatio).coerceIn(30.dp, 60.dp)
+    val approxColWidth = ((paneWidth - 16.dp) / 3f).coerceAtLeast(32.dp)
+    val maxFromWidth = (approxColWidth * 1.05f).coerceIn(36.dp, 60.dp)
+    return minOf(fromHeight, maxFromWidth)
+}
+
+/**
  * Computes the maximum vertical budget for the top conversion card when the Keypad is active,
- * guaranteeing that all 4 keypad rows always retain a comfortable, usable button height
+ * guaranteeing that all 4 keypad rows always retain their consistent target button height
  * even on small displays, with extra banners active, or under large accessibility font scales.
  */
 fun computeMaxConversionCardHeight(
     maxHeight: Dp,
     isSplitScreen: Boolean,
     hasStrip: Boolean,
-    tabBarHeight: Dp = 0.dp
+    tabBarHeight: Dp = 0.dp,
+    compactLevel: Int = 0,
+    paneWidth: Dp = Dp.Unspecified
 ): Dp {
-    val minUsableKeyHeight = (maxHeight * 0.078f).coerceIn(30.dp, 48.dp)
-    val minKeypadHeight = minUsableKeyHeight * 4 + 14.dp
-    val stripAllowance = if (hasStrip) 46.dp else 0.dp
-    val chromeAllowance = (if (isSplitScreen) 22.dp else 24.dp) + tabBarHeight
-    val reservedBottom = minKeypadHeight + stripAllowance + chromeAllowance
+    val targetKeyHeight = if (paneWidth != Dp.Unspecified && paneWidth > 0.dp) {
+        computeTargetKeypadButtonHeight(
+            containerHeight = maxHeight,
+            paneWidth = paneWidth,
+            isSplitScreen = isSplitScreen,
+            isCompactLandscape = false
+        )
+    } else {
+        val heightRatio = if (isSplitScreen) 0.082f else 0.078f
+        (maxHeight * heightRatio).coerceIn(30.dp, 60.dp)
+    }
+    val rowGap = when {
+        targetKeyHeight >= 54.dp -> 8.dp
+        targetKeyHeight >= 44.dp -> 7.dp
+        targetKeyHeight >= 36.dp -> 5.dp
+        else -> 4.dp
+    }
+    val minKeypadHeight = targetKeyHeight * 4 + rowGap * 3 + 4.dp
+    val stripAllowance = if (!hasStrip) {
+        0.dp
+    } else if (compactLevel >= 2) {
+        46.dp
+    } else {
+        56.dp
+    }
+    val baseChrome = if (isSplitScreen) {
+        when {
+            compactLevel == 0 -> 26.dp
+            compactLevel == 1 -> 22.dp
+            else -> 18.dp
+        }
+    } else {
+        when (compactLevel) {
+            0 -> 36.dp
+            1 -> 28.dp
+            2 -> 24.dp
+            else -> 18.dp
+        }
+    }
+    val reservedBottom = minKeypadHeight + stripAllowance + baseChrome + tabBarHeight
     return (maxHeight - reservedBottom).coerceAtLeast(136.dp)
 }
 
@@ -139,7 +198,7 @@ fun FoldableSplitLayout(
                     .fillMaxHeight()
                     .padding(vertical = 8.dp),
                 thickness = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                color = MaterialTheme.colorScheme.outlineVariant
             )
         }
 
@@ -180,9 +239,9 @@ fun FoldableCompareHeader(
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-        tonalElevation = 1.dp,
-        shadowElevation = 1.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        tonalElevation = 0.dp,
+        shadowElevation = 2.dp,
         modifier = modifier
             .fillMaxWidth()
             .testTag("${tagPrefix}_foldable_compare_header")
@@ -244,16 +303,19 @@ fun FoldableCompareHeader(
 }
 
 /**
- * Anchors the selector strip and numeric keypad to the bottom of the available space, using
- * SubcomposeLayout to measure the exact pixel height left for the keypad and scaling BOTH
- * the keypad's height and width proportionally so all 4 keypad rows are always 100% visible.
+ * Anchors the selector strip and numeric keypad to the bottom of the available space, maintaining
+ * consistent pixel-exact button height and width across all 12 keys and across screens/states while
+ * guaranteeing all 4 keypad rows remain 100% visible on every screen size.
  */
 @Composable
 fun ColumnScope.AdaptiveBottomKeypadSection(
     hasStrip: Boolean,
     stripContent: @Composable () -> Unit,
     onKeyPress: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    containerHeight: Dp = Dp.Unspecified,
+    isSplitScreen: Boolean = false,
+    isCompactLandscape: Boolean = false
 ) {
     SubcomposeLayout(
         modifier = modifier
@@ -263,6 +325,9 @@ fun ColumnScope.AdaptiveBottomKeypadSection(
         val maxW = constraints.maxWidth
         val maxH = constraints.maxHeight
 
+        val maxStripHeightPx = (if (maxH < 230.dp.roundToPx()) 38.dp else 48.dp)
+            .roundToPx()
+            .coerceAtMost(maxH)
         val stripPlaceable = if (hasStrip && maxH > 0) {
             subcompose("strip") {
                 Box(modifier = Modifier.fillMaxWidth()) {
@@ -273,7 +338,7 @@ fun ColumnScope.AdaptiveBottomKeypadSection(
                     minWidth = 0,
                     maxWidth = maxW,
                     minHeight = 0,
-                    maxHeight = maxH
+                    maxHeight = maxStripHeightPx
                 )
             )
         } else {
@@ -291,68 +356,84 @@ fun ColumnScope.AdaptiveBottomKeypadSection(
         }
 
         val availKeypadHeightPx = (maxH - stripHeightPx - stripGapPx).coerceAtLeast(0)
-        val availKeypadHeightDp = availKeypadHeightPx.toDp()
         val availKeypadWidthDp = maxW.toDp()
 
+        val targetButtonHeightDp = if (containerHeight != Dp.Unspecified && containerHeight > 0.dp) {
+            computeTargetKeypadButtonHeight(
+                containerHeight = containerHeight,
+                paneWidth = availKeypadWidthDp,
+                isSplitScreen = isSplitScreen,
+                isCompactLandscape = isCompactLandscape
+            )
+        } else {
+            val approxColWidthDp = ((availKeypadWidthDp - 16.dp) / 3f).coerceAtLeast(32.dp)
+            val maxFromWidth = (approxColWidthDp * 1.05f).coerceIn(36.dp, 60.dp)
+            minOf((availKeypadHeightPx.toDp() / 4.4f).coerceIn(30.dp, 60.dp), maxFromWidth)
+        }
+
         val rowSpacing = when {
-            availKeypadHeightDp >= 302.dp -> 10.dp
-            availKeypadHeightDp >= 236.dp -> 8.dp
-            availKeypadHeightDp >= 176.dp -> 6.dp
-            availKeypadHeightDp >= 136.dp -> 4.dp
-            else -> 3.dp
+            targetButtonHeightDp >= 54.dp -> 8.dp
+            targetButtonHeightDp >= 44.dp -> 7.dp
+            targetButtonHeightDp >= 36.dp -> 5.dp
+            else -> 4.dp
         }
         val rowSpacingPx = rowSpacing.roundToPx()
 
-        // Also cap button height relative to narrow widths so keys never become tall skinny towers
-        val approxColWidthDp = ((availKeypadWidthDp - 16.dp) / 3f).coerceAtLeast(32.dp)
-        val maxHeightFromWidthPx = (approxColWidthDp * 1.05f).coerceIn(36.dp, 68.dp).roundToPx()
-        val maxButtonHeightPx = minOf(68.dp.roundToPx(), maxHeightFromWidthPx)
-
-        val safeAvailHeightPx = (availKeypadHeightPx - 2).coerceAtLeast(0)
-        val buttonHeightPx = if (safeAvailHeightPx > rowSpacingPx * 3) {
-            ((safeAvailHeightPx - rowSpacingPx * 3) / 4)
+        val desiredButtonHeightPx = targetButtonHeightDp.roundToPx().coerceAtLeast(1)
+        val buttonHeightPx = if (availKeypadHeightPx >= desiredButtonHeightPx * 4 + rowSpacingPx * 3) {
+            desiredButtonHeightPx
+        } else if (availKeypadHeightPx > rowSpacingPx * 3) {
+            ((availKeypadHeightPx - rowSpacingPx * 3) / 4)
                 .coerceAtLeast(1)
-                .coerceAtMost(maxButtonHeightPx)
+                .coerceAtMost(desiredButtonHeightPx)
         } else {
-            (safeAvailHeightPx / 4).coerceAtLeast(1)
+            (availKeypadHeightPx / 4).coerceAtLeast(1)
         }
-        val effectiveRowSpacingPx = if (safeAvailHeightPx >= buttonHeightPx * 4 + rowSpacingPx * 3) {
+
+        val effectiveRowSpacingPx = if (availKeypadHeightPx >= buttonHeightPx * 4 + rowSpacingPx * 3) {
             rowSpacingPx
         } else {
-            ((safeAvailHeightPx - buttonHeightPx * 4) / 3).coerceAtLeast(0)
+            ((availKeypadHeightPx - buttonHeightPx * 4).coerceAtLeast(0)) / 3
         }
 
         val buttonHeightDp = buttonHeightPx.toDp()
         val effectiveRowSpacingDp = effectiveRowSpacingPx.toDp()
 
         val colSpacing = when {
-            buttonHeightDp >= 60.dp && availKeypadWidthDp >= 320.dp -> 10.dp
-            buttonHeightDp >= 46.dp && availKeypadWidthDp >= 260.dp -> 8.dp
+            buttonHeightDp >= 54.dp && availKeypadWidthDp >= 320.dp -> 10.dp
+            buttonHeightDp >= 44.dp && availKeypadWidthDp >= 260.dp -> 8.dp
             availKeypadWidthDp >= 210.dp -> 6.dp
             else -> 4.dp
         }
+        val colSpacingPx = colSpacing.roundToPx()
         val horizontalPad = if (availKeypadWidthDp < 300.dp) 0.dp else 4.dp
+        val horizontalPadPx = horizontalPad.roundToPx()
 
-        // Scale keypad width proportionally with buttonHeight to maintain ergonomic key aspect ratio
-        val targetMaxButtonWidth = (buttonHeightDp * 1.82f).coerceAtLeast(56.dp)
-        val targetKeypadWidthPx = (targetMaxButtonWidth * 3 + colSpacing * 2 + horizontalPad * 2).roundToPx()
-        val keypadWidthPx = minOf(maxW, targetKeypadWidthPx).coerceAtLeast(0)
+        // Compute an exact integer pixel width shared identically by every button in the 4x3 grid
+        val targetMaxButtonWidthPx = (buttonHeightDp * 1.82f).coerceAtLeast(56.dp).roundToPx()
+        val maxAllowedButtonWidthPx = ((maxW - horizontalPadPx * 2 - colSpacingPx * 2).coerceAtLeast(3)) / 3
+        val exactButtonWidthPx = minOf(targetMaxButtonWidthPx, maxAllowedButtonWidthPx).coerceAtLeast(1)
+        val exactButtonWidthDp = exactButtonWidthPx.toDp()
+
+        val keypadWidthPx = (exactButtonWidthPx * 3 + colSpacingPx * 2 + horizontalPadPx * 2)
+            .coerceIn(0, maxW)
+        val keypadHeightPx = (buttonHeightPx * 4 + effectiveRowSpacingPx * 3)
+            .coerceIn(0, availKeypadHeightPx)
 
         val keypadPlaceable = subcompose("keypad") {
             KeypadView(
                 onKeyPress = onKeyPress,
                 buttonHeight = buttonHeightDp,
+                buttonWidth = exactButtonWidthDp,
                 spacing = effectiveRowSpacingDp,
                 columnSpacing = colSpacing,
                 horizontalPadding = horizontalPad,
                 modifier = Modifier.fillMaxWidth()
             )
         }.firstOrNull()?.measure(
-            Constraints(
-                minWidth = keypadWidthPx,
-                maxWidth = keypadWidthPx,
-                minHeight = 0,
-                maxHeight = availKeypadHeightPx.coerceAtLeast(0)
+            Constraints.fixed(
+                width = keypadWidthPx,
+                height = keypadHeightPx
             )
         )
 

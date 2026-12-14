@@ -102,11 +102,14 @@ import com.example.ui.components.FoldableSplitLayout
 import com.example.ui.components.UnitSelectSheet
 import com.example.ui.components.computeCompactLevel
 import com.example.ui.components.computeMaxConversionCardHeight
+import com.example.ui.components.createLocaleNumberFormatter
+import com.example.ui.components.formatInputAmountForLocale
 import com.example.ui.components.isCompactLandscapeScreen
 import com.example.ui.components.isFoldableSplitScreen
+import com.example.ui.components.rememberDeviceFormatLocale
+import com.example.ui.theme.blendColors
 import kotlinx.coroutines.launch
-import java.text.DecimalFormat
-import java.text.DecimalFormatSymbols
+import java.text.NumberFormat
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -135,10 +138,13 @@ fun UnitsScreen(
     var showCategoryOrderDialog by remember { mutableStateOf(false) }
     var unitsSubTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Keypad, 1 = All Units
 
-    val formatter = remember {
-        DecimalFormat("#,##0.####", DecimalFormatSymbols(Locale.US)).apply {
-            maximumFractionDigits = 6
-        }
+    val formatLocale = rememberDeviceFormatLocale()
+    val formatter = remember(formatLocale) {
+        createLocaleNumberFormatter(
+            minDecimals = 0,
+            maxDecimals = 6,
+            locale = formatLocale
+        )
     }
 
     BoxWithConstraints(
@@ -146,10 +152,12 @@ fun UnitsScreen(
             .fillMaxSize()
             .testTag("units_screen")
     ) {
-        val useFoldableSplit = isFoldableSplitScreen(maxWidth = maxWidth, maxHeight = maxHeight)
-        val useCompactLandscape = isCompactLandscapeScreen(maxWidth = maxWidth, maxHeight = maxHeight)
+        val containerMaxWidth = maxWidth
+        val containerMaxHeight = maxHeight
+        val useFoldableSplit = isFoldableSplitScreen(maxWidth = containerMaxWidth, maxHeight = containerMaxHeight)
+        val useCompactLandscape = isCompactLandscapeScreen(maxWidth = containerMaxWidth, maxHeight = containerMaxHeight)
         val compactLevel = computeCompactLevel(
-            maxHeight = maxHeight,
+            maxHeight = containerMaxHeight,
             isSplitScreen = useFoldableSplit
         )
 
@@ -165,10 +173,13 @@ fun UnitsScreen(
                         bottom = if (compactLevel >= 1) 8.dp else 10.dp
                     ),
                 keypadPane = {
+                    val splitPaneWidth = ((containerMaxWidth - 56.dp) / 2f).coerceAtLeast(120.dp)
                     val splitMaxCardHeight = computeMaxConversionCardHeight(
-                        maxHeight = maxHeight,
+                        maxHeight = containerMaxHeight,
                         isSplitScreen = true,
-                        hasStrip = true
+                        hasStrip = true,
+                        compactLevel = compactLevel,
+                        paneWidth = splitPaneWidth
                     )
                     Column(modifier = Modifier.fillMaxSize()) {
                         Box(
@@ -180,6 +191,7 @@ fun UnitsScreen(
                             UnitConversionCard(
                                 state = state,
                                 formatter = formatter,
+                                formatLocale = formatLocale,
                                 onSelectFromUnit = {
                                     isSelectingFrom = true
                                     coroutineScope.launch { sheetState.show() }
@@ -208,7 +220,9 @@ fun UnitsScreen(
                                     compact = compactLevel >= 2
                                 )
                             },
-                            onKeyPress = onKeypadPress
+                            onKeyPress = onKeypadPress,
+                            containerHeight = containerMaxHeight,
+                            isSplitScreen = true
                         )
                     }
                 },
@@ -251,6 +265,7 @@ fun UnitsScreen(
                     UnitConversionCard(
                         state = state,
                         formatter = formatter,
+                        formatLocale = formatLocale,
                         onSelectFromUnit = {
                             isSelectingFrom = true
                             coroutineScope.launch { sheetState.show() }
@@ -287,34 +302,55 @@ fun UnitsScreen(
                 ) {
                     PrimaryTabRow(
                         selectedTabIndex = unitsSubTab,
-                        containerColor = MaterialTheme.colorScheme.surface,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.primary,
+                        divider = {},
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(34.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
                     ) {
                         Tab(
                             selected = unitsSubTab == 0,
                             onClick = { unitsSubTab = 0 },
+                            selectedContentColor = MaterialTheme.colorScheme.primary,
+                            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
                                 .height(34.dp)
+                                .background(
+                                    if (unitsSubTab == 0) MaterialTheme.colorScheme.surface
+                                    else androidx.compose.ui.graphics.Color.Transparent
+                                )
                                 .testTag("tab_unit_keypad")
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Text("Keypad", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "Keypad",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (unitsSubTab == 0) FontWeight.Bold else FontWeight.SemiBold
+                                )
                             }
                         }
                         Tab(
                             selected = unitsSubTab == 1,
                             onClick = { unitsSubTab = 1 },
+                            selectedContentColor = MaterialTheme.colorScheme.primary,
+                            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
                                 .height(34.dp)
+                                .background(
+                                    if (unitsSubTab == 1) MaterialTheme.colorScheme.surface
+                                    else androidx.compose.ui.graphics.Color.Transparent
+                                )
                                 .testTag("tab_unit_compare")
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Text("Compare", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "Compare",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (unitsSubTab == 1) FontWeight.Bold else FontWeight.SemiBold
+                                )
                             }
                         }
                     }
@@ -345,13 +381,15 @@ fun UnitsScreen(
                                     compact = true
                                 )
                             },
-                            onKeyPress = onKeypadPress
+                            onKeyPress = onKeypadPress,
+                            containerHeight = containerMaxHeight,
+                            isCompactLandscape = true
                         )
                     }
                 }
             }
         } else {
-            val horizPadding = if (compactLevel >= 2) 12.dp else 16.dp
+            val horizPadding = if (containerMaxHeight < 560.dp || containerMaxWidth < 350.dp) 12.dp else 16.dp
             val topPadding = when {
                 compactLevel >= 3 -> 4.dp
                 compactLevel >= 1 -> 6.dp
@@ -375,10 +413,12 @@ fun UnitsScreen(
                 else -> 32.dp
             }
             val portraitMaxCardHeight = computeMaxConversionCardHeight(
-                maxHeight = maxHeight,
+                maxHeight = containerMaxHeight,
                 isSplitScreen = false,
                 hasStrip = true,
-                tabBarHeight = tabHeight
+                tabBarHeight = tabHeight,
+                compactLevel = compactLevel,
+                paneWidth = (containerMaxWidth - horizPadding * 2).coerceAtLeast(120.dp)
             )
 
             Column(
@@ -398,6 +438,7 @@ fun UnitsScreen(
                     UnitConversionCard(
                         state = state,
                         formatter = formatter,
+                        formatLocale = formatLocale,
                         onSelectFromUnit = {
                             isSelectingFrom = true
                             coroutineScope.launch { sheetState.show() }
@@ -432,34 +473,53 @@ fun UnitsScreen(
                 // SUB TABS: KEYPAD VS ALL UNITS COMPARISON
                 PrimaryTabRow(
                     selectedTabIndex = unitsSubTab,
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.primary,
+                    divider = {},
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(tabHeight)
                         .clip(RoundedCornerShape(14.dp))
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
                 ) {
                     Tab(
                         selected = unitsSubTab == 0,
                         onClick = { unitsSubTab = 0 },
+                        selectedContentColor = MaterialTheme.colorScheme.primary,
+                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .height(tabHeight)
+                            .background(
+                                if (unitsSubTab == 0) MaterialTheme.colorScheme.surface
+                                else androidx.compose.ui.graphics.Color.Transparent
+                            )
                             .testTag("tab_unit_keypad")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text("Keypad", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Keypad",
+                                fontWeight = if (unitsSubTab == 0) FontWeight.Bold else FontWeight.SemiBold
+                            )
                         }
                     }
                     Tab(
                         selected = unitsSubTab == 1,
                         onClick = { unitsSubTab = 1 },
+                        selectedContentColor = MaterialTheme.colorScheme.primary,
+                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .height(tabHeight)
+                            .background(
+                                if (unitsSubTab == 1) MaterialTheme.colorScheme.surface
+                                else androidx.compose.ui.graphics.Color.Transparent
+                            )
                             .testTag("tab_unit_compare")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text("Compare", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Compare",
+                                fontWeight = if (unitsSubTab == 1) FontWeight.Bold else FontWeight.SemiBold
+                            )
                         }
                     }
                 }
@@ -493,7 +553,8 @@ fun UnitsScreen(
                                 compact = compactLevel >= 2
                             )
                         },
-                        onKeyPress = onKeypadPress
+                        onKeyPress = onKeypadPress,
+                        containerHeight = containerMaxHeight
                     )
                 }
             }
@@ -557,7 +618,8 @@ fun UnitsScreen(
 @Composable
 private fun UnitConversionCard(
     state: UnitsUiState,
-    formatter: DecimalFormat,
+    formatter: NumberFormat,
+    formatLocale: Locale,
     onSelectFromUnit: () -> Unit,
     onSelectToUnit: () -> Unit,
     onSwapUnits: () -> Unit,
@@ -679,7 +741,7 @@ private fun UnitConversionCard(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
@@ -690,8 +752,8 @@ private fun UnitConversionCard(
             // FORMULA BANNER
             Surface(
                 shape = RoundedCornerShape(boxCornerRadius),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("unit_formula_banner")
@@ -752,7 +814,7 @@ private fun UnitConversionCard(
             // FROM UNIT ROW (Top Position)
             val isFromActive = state.activeInputSource == ActiveInputSource.BASE
             val fromDisplayValue = if (isFromActive) {
-                state.inputAmount.ifEmpty { "0" }
+                formatInputAmountForLocale(state.inputAmount.ifEmpty { "0" }, formatLocale)
             } else {
                 formatter.format(state.numericFromAmount)
             }
@@ -761,6 +823,7 @@ private fun UnitConversionCard(
                 val maxAmountWidth = (maxWidth - rowGap) * 0.48f
                 var fromRowHeight by remember(minRowHeight) { mutableStateOf(minRowHeight) }
                 val fromFontSize = when {
+                    fromDisplayValue.length > 13 -> (baseMaxFont * 0.56f).sp
                     fromDisplayValue.length > 11 -> (baseMaxFont * 0.65f).sp
                     fromDisplayValue.length > 8 -> (baseMaxFont * 0.75f).sp
                     fromDisplayValue.length > 6 -> (baseMaxFont * 0.86f).sp
@@ -777,9 +840,9 @@ private fun UnitConversionCard(
                     // From Unit Selector Capsule
                     Surface(
                         shape = RoundedCornerShape(boxCornerRadius),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                        tonalElevation = 1.dp,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        tonalElevation = 0.dp,
                         modifier = Modifier
                             .weight(1f, fill = false)
                             .heightIn(min = fromRowHeight)
@@ -820,7 +883,7 @@ private fun UnitConversionCard(
                                     Icon(
                                         imageVector = Icons.Default.ArrowDropDown,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.outline,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -842,14 +905,18 @@ private fun UnitConversionCard(
                         Surface(
                             shape = RoundedCornerShape(boxCornerRadius),
                             color = if (isFromActive) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (state.isAmountHighlighted) 0.85f else 0.45f)
+                                if (state.isAmountHighlighted) {
+                                    blendColors(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary, 0.14f)
+                                } else {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                }
                             } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                MaterialTheme.colorScheme.surfaceContainer
                             },
                             border = if (isFromActive) {
-                                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                                BorderStroke(if (state.isAmountHighlighted) 2.5.dp else 2.dp, MaterialTheme.colorScheme.primary)
                             } else {
-                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                             },
                             modifier = Modifier
                                 .heightIn(min = minRowHeight)
@@ -950,7 +1017,7 @@ private fun UnitConversionCard(
             // TO UNIT ROW (Bottom Position)
             val isToActive = state.activeInputSource == ActiveInputSource.TARGET
             val toDisplayValue = if (isToActive) {
-                state.inputAmount.ifEmpty { "0" }
+                formatInputAmountForLocale(state.inputAmount.ifEmpty { "0" }, formatLocale)
             } else {
                 formatter.format(state.numericToAmount)
             }
@@ -959,6 +1026,7 @@ private fun UnitConversionCard(
                 val maxAmountWidth = (maxWidth - rowGap) * 0.48f
                 var toRowHeight by remember(minRowHeight) { mutableStateOf(minRowHeight) }
                 val toFontSize = when {
+                    toDisplayValue.length > 13 -> (baseMaxFont * 0.56f).sp
                     toDisplayValue.length > 11 -> (baseMaxFont * 0.65f).sp
                     toDisplayValue.length > 8 -> (baseMaxFont * 0.75f).sp
                     toDisplayValue.length > 6 -> (baseMaxFont * 0.86f).sp
@@ -975,9 +1043,9 @@ private fun UnitConversionCard(
                     // To Unit Selector Capsule
                     Surface(
                         shape = RoundedCornerShape(boxCornerRadius),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                        tonalElevation = 1.dp,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        tonalElevation = 0.dp,
                         modifier = Modifier
                             .weight(1f, fill = false)
                             .heightIn(min = toRowHeight)
@@ -1018,7 +1086,7 @@ private fun UnitConversionCard(
                                     Icon(
                                         imageVector = Icons.Default.ArrowDropDown,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.outline,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -1040,14 +1108,18 @@ private fun UnitConversionCard(
                         Surface(
                             shape = RoundedCornerShape(boxCornerRadius),
                             color = if (isToActive) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (state.isAmountHighlighted) 0.85f else 0.45f)
+                                if (state.isAmountHighlighted) {
+                                    blendColors(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary, 0.14f)
+                                } else {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                }
                             } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                MaterialTheme.colorScheme.surfaceContainer
                             },
                             border = if (isToActive) {
-                                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                                BorderStroke(if (state.isAmountHighlighted) 2.5.dp else 2.dp, MaterialTheme.colorScheme.primary)
                             } else {
-                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                             },
                             modifier = Modifier
                                 .heightIn(min = minRowHeight)
@@ -1118,7 +1190,7 @@ private fun UnitConversionCard(
 @Composable
 private fun UnitsComparisonList(
     state: UnitsUiState,
-    formatter: DecimalFormat,
+    formatter: NumberFormat,
     onSelectTargetUnit: (ConversionUnit) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1134,16 +1206,21 @@ private fun UnitsComparisonList(
 
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = if (isCurrentTarget) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                color = when {
+                    isCurrentTarget -> MaterialTheme.colorScheme.primaryContainer
+                    isCurrentFrom -> MaterialTheme.colorScheme.secondaryContainer
+                    else -> MaterialTheme.colorScheme.surface
                 },
                 border = BorderStroke(
-                    1.dp,
-                    if (isCurrentTarget) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    if (isCurrentTarget) 1.5.dp else 1.dp,
+                    when {
+                        isCurrentTarget -> MaterialTheme.colorScheme.primary
+                        isCurrentFrom -> MaterialTheme.colorScheme.outline
+                        else -> MaterialTheme.colorScheme.outlineVariant
+                    }
                 ),
+                shadowElevation = if (isCurrentTarget || isCurrentFrom) 0.dp else 1.dp,
+                tonalElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
@@ -1220,7 +1297,10 @@ private fun UnitCategorySelectorStrip(
             val isSelected = category == selectedCategory
             Surface(
                 modifier = Modifier
-                    .heightIn(min = if (compact) 30.dp else 38.dp)
+                    .heightIn(
+                        min = if (compact) 30.dp else 38.dp,
+                        max = if (compact) 34.dp else 42.dp
+                    )
                     .clip(chipShape)
                     .combinedClickable(
                         onClick = { onCategoryChange(category) },
@@ -1228,11 +1308,13 @@ private fun UnitCategorySelectorStrip(
                     )
                     .testTag("chip_category_${category.id}"),
                 shape = chipShape,
-                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
                 border = BorderStroke(
-                    1.dp,
-                    if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                )
+                    if (isSelected) 1.5.dp else 1.dp,
+                    if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                ),
+                shadowElevation = if (isSelected) 0.dp else 1.dp,
+                tonalElevation = 0.dp
             ) {
                 Row(
                     modifier = Modifier.padding(

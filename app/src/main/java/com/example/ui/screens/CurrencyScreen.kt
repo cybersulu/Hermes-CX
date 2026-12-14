@@ -76,12 +76,13 @@ import com.example.ui.components.MultiCompareSection
 import com.example.ui.components.RateDisplayCard
 import com.example.ui.components.computeCompactLevel
 import com.example.ui.components.computeMaxConversionCardHeight
+import com.example.ui.components.formatInputAmountForLocale
 import com.example.ui.components.isCompactLandscapeScreen
 import com.example.ui.components.isFoldableSplitScreen
+import com.example.ui.components.rememberDeviceFormatLocale
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -124,15 +125,17 @@ fun CurrencyScreen(
 
     val editSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    val timeFormatter = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
-    val formattedLastUpdate = remember(state.lastUpdatedMillis) {
+    val formatLocale = rememberDeviceFormatLocale()
+    val timeFormatter = remember(formatLocale) { SimpleDateFormat("MMM d, HH:mm", formatLocale) }
+    val formattedLastUpdate = remember(state.lastUpdatedMillis, timeFormatter) {
         timeFormatter.format(Date(state.lastUpdatedMillis))
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val containerMaxWidth = maxWidth
         val containerMaxHeight = maxHeight
-        val useFoldableSplit = isFoldableSplitScreen(maxWidth = maxWidth, maxHeight = containerMaxHeight)
-        val useCompactLandscape = isCompactLandscapeScreen(maxWidth = maxWidth, maxHeight = containerMaxHeight)
+        val useFoldableSplit = isFoldableSplitScreen(maxWidth = containerMaxWidth, maxHeight = containerMaxHeight)
+        val useCompactLandscape = isCompactLandscapeScreen(maxWidth = containerMaxWidth, maxHeight = containerMaxHeight)
         val compactLevel = computeCompactLevel(
             maxHeight = containerMaxHeight,
             isSplitScreen = useFoldableSplit,
@@ -145,7 +148,7 @@ fun CurrencyScreen(
             modifier = Modifier.fillMaxSize()
         ) {
             if (useFoldableSplit) {
-                val enteredAmountStr = state.inputAmount.ifEmpty { "0" }
+                val enteredAmountStr = formatInputAmountForLocale(state.inputAmount.ifEmpty { "0" }, formatLocale)
                 val enteredCurrencyCode = state.enteredCurrency
 
                 FoldableSplitLayout(
@@ -159,10 +162,13 @@ fun CurrencyScreen(
                             bottom = if (compactLevel >= 1) 8.dp else 10.dp
                         ),
                     keypadPane = {
+                        val splitPaneWidth = ((containerMaxWidth - 56.dp) / 2f).coerceAtLeast(120.dp)
                         val splitMaxCardHeight = computeMaxConversionCardHeight(
                             maxHeight = containerMaxHeight,
                             isSplitScreen = true,
-                            hasStrip = state.savedPairs.isNotEmpty()
+                            hasStrip = state.savedPairs.isNotEmpty(),
+                            compactLevel = compactLevel,
+                            paneWidth = splitPaneWidth
                         )
                         Column(modifier = Modifier.fillMaxSize()) {
                             Box(
@@ -208,7 +214,9 @@ fun CurrencyScreen(
                                         compact = compactLevel >= 2
                                     )
                                 },
-                                onKeyPress = onKeypadPress
+                                onKeyPress = onKeypadPress,
+                                containerHeight = containerMaxHeight,
+                                isSplitScreen = true
                             )
                         }
                     },
@@ -296,34 +304,55 @@ fun CurrencyScreen(
                     ) {
                         PrimaryTabRow(
                             selectedTabIndex = calculatorSubTab,
-                            containerColor = MaterialTheme.colorScheme.surface,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.primary,
+                            divider = {},
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(34.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
                         ) {
                             Tab(
                                 selected = calculatorSubTab == 0,
                                 onClick = { calculatorSubTab = 0 },
+                                selectedContentColor = MaterialTheme.colorScheme.primary,
+                                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
                                     .height(34.dp)
+                                    .background(
+                                        if (calculatorSubTab == 0) MaterialTheme.colorScheme.surface
+                                        else androidx.compose.ui.graphics.Color.Transparent
+                                    )
                                     .testTag("tab_keypad")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Text("Keypad", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        "Keypad",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (calculatorSubTab == 0) FontWeight.Bold else FontWeight.SemiBold
+                                    )
                                 }
                             }
                             Tab(
                                 selected = calculatorSubTab == 1,
                                 onClick = { calculatorSubTab = 1 },
+                                selectedContentColor = MaterialTheme.colorScheme.primary,
+                                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
                                     .height(34.dp)
+                                    .background(
+                                        if (calculatorSubTab == 1) MaterialTheme.colorScheme.surface
+                                        else androidx.compose.ui.graphics.Color.Transparent
+                                    )
                                     .testTag("tab_compare")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Text("Compare", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        "Compare",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (calculatorSubTab == 1) FontWeight.Bold else FontWeight.SemiBold
+                                    )
                                 }
                             }
                         }
@@ -366,13 +395,15 @@ fun CurrencyScreen(
                                         compact = true
                                     )
                                 },
-                                onKeyPress = onKeypadPress
+                                onKeyPress = onKeypadPress,
+                                containerHeight = containerMaxHeight,
+                                isCompactLandscape = true
                             )
                         }
                     }
                 }
             } else {
-                val horizPadding = if (compactLevel >= 2) 12.dp else 16.dp
+                val horizPadding = if (containerMaxHeight < 560.dp || containerMaxWidth < 350.dp) 12.dp else 16.dp
                 val topPadding = when {
                     compactLevel >= 3 -> 4.dp
                     compactLevel >= 1 -> 6.dp
@@ -399,7 +430,9 @@ fun CurrencyScreen(
                     maxHeight = containerMaxHeight,
                     isSplitScreen = false,
                     hasStrip = state.savedPairs.isNotEmpty(),
-                    tabBarHeight = tabHeight
+                    tabBarHeight = tabHeight,
+                    compactLevel = compactLevel,
+                    paneWidth = (containerMaxWidth - horizPadding * 2).coerceAtLeast(120.dp)
                 )
 
                 Column(
@@ -455,34 +488,53 @@ fun CurrencyScreen(
                     // Sub Tab Row: Keypad vs Compare - Non-scrolling
                     PrimaryTabRow(
                         selectedTabIndex = calculatorSubTab,
-                        containerColor = MaterialTheme.colorScheme.surface,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.primary,
+                        divider = {},
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(tabHeight)
                             .clip(RoundedCornerShape(14.dp))
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
                     ) {
                         Tab(
                             selected = calculatorSubTab == 0,
                             onClick = { calculatorSubTab = 0 },
+                            selectedContentColor = MaterialTheme.colorScheme.primary,
+                            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
                                 .height(tabHeight)
+                                .background(
+                                    if (calculatorSubTab == 0) MaterialTheme.colorScheme.surface
+                                    else androidx.compose.ui.graphics.Color.Transparent
+                                )
                                 .testTag("tab_keypad")
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Text("Keypad", fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "Keypad",
+                                    fontWeight = if (calculatorSubTab == 0) FontWeight.Bold else FontWeight.SemiBold
+                                )
                             }
                         }
                         Tab(
                             selected = calculatorSubTab == 1,
                             onClick = { calculatorSubTab = 1 },
+                            selectedContentColor = MaterialTheme.colorScheme.primary,
+                            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
                                 .height(tabHeight)
+                                .background(
+                                    if (calculatorSubTab == 1) MaterialTheme.colorScheme.surface
+                                    else androidx.compose.ui.graphics.Color.Transparent
+                                )
                                 .testTag("tab_compare")
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Text("Compare", fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "Compare",
+                                    fontWeight = if (calculatorSubTab == 1) FontWeight.Bold else FontWeight.SemiBold
+                                )
                             }
                         }
                     }
@@ -526,7 +578,8 @@ fun CurrencyScreen(
                                     compact = compactLevel >= 2
                                 )
                             },
-                            onKeyPress = onKeypadPress
+                            onKeyPress = onKeypadPress,
+                            containerHeight = containerMaxHeight
                         )
                     }
                 }
@@ -574,6 +627,10 @@ fun CurrencyScreen(
         pairToEdit?.let { targetPair ->
             AlertDialog(
                 onDismissRequest = { pairToEdit = null },
+                containerColor = MaterialTheme.colorScheme.surface,
+                titleContentColor = MaterialTheme.colorScheme.onSurface,
+                textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                tonalElevation = 0.dp,
                 title = { Text("Edit Favorite Pair", fontWeight = FontWeight.Bold) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -587,7 +644,8 @@ fun CurrencyScreen(
                         val baseCurr = CurrencyCatalog.getCurrency(editBase)
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
@@ -601,8 +659,8 @@ fun CurrencyScreen(
                                 modifier = Modifier.padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("From: ", fontWeight = FontWeight.SemiBold)
-                                Text("${baseCurr.flag} ${baseCurr.code} - ${baseCurr.name}")
+                                Text("From: ", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                Text("${baseCurr.flag} ${baseCurr.code} - ${baseCurr.name}", color = MaterialTheme.colorScheme.onSurface)
                             }
                         }
 
@@ -610,7 +668,8 @@ fun CurrencyScreen(
                         val targetCurr = CurrencyCatalog.getCurrency(editTarget)
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
@@ -624,8 +683,8 @@ fun CurrencyScreen(
                                 modifier = Modifier.padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("To: ", fontWeight = FontWeight.SemiBold)
-                                Text("${targetCurr.flag} ${targetCurr.code} - ${targetCurr.name}")
+                                Text("To: ", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                Text("${targetCurr.flag} ${targetCurr.code} - ${targetCurr.name}", color = MaterialTheme.colorScheme.onSurface)
                             }
                         }
                     }
@@ -724,6 +783,10 @@ private fun FavoritePairsSelectorStrip(
 
             Surface(
                 modifier = Modifier
+                    .heightIn(
+                        min = if (compact) 30.dp else 38.dp,
+                        max = if (compact) 34.dp else 42.dp
+                    )
                     .clip(chipShape)
                     .combinedClickable(
                         onClick = { onSelectPair(pair.baseCurrency, pair.targetCurrency) },
@@ -731,11 +794,13 @@ private fun FavoritePairsSelectorStrip(
                     )
                     .testTag("chip_favorite_pair_${pair.baseCurrency}_${pair.targetCurrency}"),
                 shape = chipShape,
-                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
                 border = BorderStroke(
-                    1.dp,
-                    if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                )
+                    if (isSelected) 1.5.dp else 1.dp,
+                    if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                ),
+                shadowElevation = if (isSelected) 0.dp else 1.dp,
+                tonalElevation = 0.dp
             ) {
                 Row(
                     modifier = Modifier.padding(
@@ -747,7 +812,10 @@ private fun FavoritePairsSelectorStrip(
                 ) {
                     Text(
                         text = "${baseCurrency.flag}${targetCurrency.flag}",
-                        fontSize = if (compact) 13.sp else 14.sp
+                        style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                        fontSize = if (compact) 13.sp else 14.sp,
+                        maxLines = 1,
+                        softWrap = false
                     )
                     Text(
                         text = "${pair.baseCurrency} / ${pair.targetCurrency}",
