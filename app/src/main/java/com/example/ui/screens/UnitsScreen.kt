@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -98,8 +99,10 @@ import com.example.ui.components.AmountContextMenu
 import com.example.ui.components.CategoryOrderDialog
 import com.example.ui.components.FoldableCompareHeader
 import com.example.ui.components.FoldableSplitLayout
-import com.example.ui.components.KeypadView
 import com.example.ui.components.UnitSelectSheet
+import com.example.ui.components.computeCompactLevel
+import com.example.ui.components.computeMaxConversionCardHeight
+import com.example.ui.components.isCompactLandscapeScreen
 import com.example.ui.components.isFoldableSplitScreen
 import kotlinx.coroutines.launch
 import java.text.DecimalFormat
@@ -144,33 +147,56 @@ fun UnitsScreen(
             .testTag("units_screen")
     ) {
         val useFoldableSplit = isFoldableSplitScreen(maxWidth = maxWidth, maxHeight = maxHeight)
+        val useCompactLandscape = isCompactLandscapeScreen(maxWidth = maxWidth, maxHeight = maxHeight)
+        val compactLevel = computeCompactLevel(
+            maxHeight = maxHeight,
+            isSplitScreen = useFoldableSplit
+        )
 
         if (useFoldableSplit) {
             FoldableSplitLayout(
                 isKeypadOnRight = isFoldableKeypadOnRight,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp),
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = if (compactLevel >= 1) 6.dp else 8.dp,
+                        bottom = if (compactLevel >= 1) 8.dp else 10.dp
+                    ),
                 keypadPane = {
+                    val splitMaxCardHeight = computeMaxConversionCardHeight(
+                        maxHeight = maxHeight,
+                        isSplitScreen = true,
+                        hasStrip = true
+                    )
                     Column(modifier = Modifier.fillMaxSize()) {
-                        UnitConversionCard(
-                            state = state,
-                            formatter = formatter,
-                            onSelectFromUnit = {
-                                isSelectingFrom = true
-                                coroutineScope.launch { sheetState.show() }
-                            },
-                            onSelectToUnit = {
-                                isSelectingTo = true
-                                coroutineScope.launch { sheetState.show() }
-                            },
-                            onSwapUnits = onSwapUnits,
-                            onFromAmountClick = onFromAmountClick,
-                            onToAmountClick = onToAmountClick,
-                            onPasteFromAmount = onPasteFromAmount,
-                            onPasteToAmount = onPasteToAmount
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = splitMaxCardHeight)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            UnitConversionCard(
+                                state = state,
+                                formatter = formatter,
+                                onSelectFromUnit = {
+                                    isSelectingFrom = true
+                                    coroutineScope.launch { sheetState.show() }
+                                },
+                                onSelectToUnit = {
+                                    isSelectingTo = true
+                                    coroutineScope.launch { sheetState.show() }
+                                },
+                                onSwapUnits = onSwapUnits,
+                                onFromAmountClick = onFromAmountClick,
+                                onToAmountClick = onToAmountClick,
+                                onPasteFromAmount = onPasteFromAmount,
+                                onPasteToAmount = onPasteToAmount,
+                                compactLevel = compactLevel
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(if (compactLevel >= 2) 4.dp else 8.dp))
                         AdaptiveBottomKeypadSection(
                             hasStrip = true,
                             stripContent = {
@@ -178,7 +204,8 @@ fun UnitsScreen(
                                     categories = state.categoryOrder,
                                     selectedCategory = state.selectedCategory,
                                     onCategoryChange = onCategoryChange,
-                                    onLongClickCategory = { showCategoryOrderDialog = true }
+                                    onLongClickCategory = { showCategoryOrderDialog = true },
+                                    compact = compactLevel >= 2
                                 )
                             },
                             onKeyPress = onKeypadPress
@@ -208,43 +235,199 @@ fun UnitsScreen(
                     }
                 }
             )
+        } else if (useCompactLandscape) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    UnitConversionCard(
+                        state = state,
+                        formatter = formatter,
+                        onSelectFromUnit = {
+                            isSelectingFrom = true
+                            coroutineScope.launch { sheetState.show() }
+                        },
+                        onSelectToUnit = {
+                            isSelectingTo = true
+                            coroutineScope.launch { sheetState.show() }
+                        },
+                        onSwapUnits = onSwapUnits,
+                        onFromAmountClick = {
+                            unitsSubTab = 0
+                            onFromAmountClick()
+                        },
+                        onToAmountClick = {
+                            unitsSubTab = 0
+                            onToAmountClick()
+                        },
+                        onPasteFromAmount = { pasted ->
+                            unitsSubTab = 0
+                            onPasteFromAmount(pasted)
+                        },
+                        onPasteToAmount = { pasted ->
+                            unitsSubTab = 0
+                            onPasteToAmount(pasted)
+                        },
+                        compactLevel = 2
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                ) {
+                    PrimaryTabRow(
+                        selectedTabIndex = unitsSubTab,
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                    ) {
+                        Tab(
+                            selected = unitsSubTab == 0,
+                            onClick = { unitsSubTab = 0 },
+                            modifier = Modifier
+                                .height(34.dp)
+                                .testTag("tab_unit_keypad")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("Keypad", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        Tab(
+                            selected = unitsSubTab == 1,
+                            onClick = { unitsSubTab = 1 },
+                            modifier = Modifier
+                                .height(34.dp)
+                                .testTag("tab_unit_compare")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("Compare", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+
+                    if (unitsSubTab == 1) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        UnitsComparisonList(
+                            state = state,
+                            formatter = formatter,
+                            onSelectTargetUnit = { unit ->
+                                onToUnitChange(unit)
+                                unitsSubTab = 0
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        AdaptiveBottomKeypadSection(
+                            hasStrip = true,
+                            stripContent = {
+                                UnitCategorySelectorStrip(
+                                    categories = state.categoryOrder,
+                                    selectedCategory = state.selectedCategory,
+                                    onCategoryChange = onCategoryChange,
+                                    onLongClickCategory = { showCategoryOrderDialog = true },
+                                    compact = true
+                                )
+                            },
+                            onKeyPress = onKeypadPress
+                        )
+                    }
+                }
+            }
         } else {
+            val horizPadding = if (compactLevel >= 2) 12.dp else 16.dp
+            val topPadding = when {
+                compactLevel >= 3 -> 4.dp
+                compactLevel >= 1 -> 6.dp
+                else -> 8.dp
+            }
+            val bottomPadding = when {
+                compactLevel >= 3 -> 6.dp
+                compactLevel >= 1 -> 8.dp
+                else -> 12.dp
+            }
+            val cardGap = when (compactLevel) {
+                0 -> 10.dp
+                1 -> 8.dp
+                2 -> 6.dp
+                else -> 4.dp
+            }
+            val tabHeight = when (compactLevel) {
+                0 -> 46.dp
+                1 -> 40.dp
+                2 -> 35.dp
+                else -> 32.dp
+            }
+            val portraitMaxCardHeight = computeMaxConversionCardHeight(
+                maxHeight = maxHeight,
+                isSplitScreen = false,
+                hasStrip = true,
+                tabBarHeight = tabHeight
+            )
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)
+                    .padding(start = horizPadding, end = horizPadding, top = topPadding, bottom = bottomPadding)
             ) {
-                UnitConversionCard(
-                    state = state,
-                    formatter = formatter,
-                    onSelectFromUnit = {
-                        isSelectingFrom = true
-                        coroutineScope.launch { sheetState.show() }
-                    },
-                    onSelectToUnit = {
-                        isSelectingTo = true
-                        coroutineScope.launch { sheetState.show() }
-                    },
-                    onSwapUnits = onSwapUnits,
-                    onFromAmountClick = {
-                        unitsSubTab = 0
-                        onFromAmountClick()
-                    },
-                    onToAmountClick = {
-                        unitsSubTab = 0
-                        onToAmountClick()
-                    },
-                    onPasteFromAmount = { pasted ->
-                        unitsSubTab = 0
-                        onPasteFromAmount(pasted)
-                    },
-                    onPasteToAmount = { pasted ->
-                        unitsSubTab = 0
-                        onPasteToAmount(pasted)
-                    }
-                )
+                val cardContainerModifier = if (unitsSubTab == 0) {
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = portraitMaxCardHeight)
+                        .verticalScroll(rememberScrollState())
+                } else {
+                    Modifier.fillMaxWidth()
+                }
+                Box(modifier = cardContainerModifier) {
+                    UnitConversionCard(
+                        state = state,
+                        formatter = formatter,
+                        onSelectFromUnit = {
+                            isSelectingFrom = true
+                            coroutineScope.launch { sheetState.show() }
+                        },
+                        onSelectToUnit = {
+                            isSelectingTo = true
+                            coroutineScope.launch { sheetState.show() }
+                        },
+                        onSwapUnits = onSwapUnits,
+                        onFromAmountClick = {
+                            unitsSubTab = 0
+                            onFromAmountClick()
+                        },
+                        onToAmountClick = {
+                            unitsSubTab = 0
+                            onToAmountClick()
+                        },
+                        onPasteFromAmount = { pasted ->
+                            unitsSubTab = 0
+                            onPasteFromAmount(pasted)
+                        },
+                        onPasteToAmount = { pasted ->
+                            unitsSubTab = 0
+                            onPasteToAmount(pasted)
+                        },
+                        compactLevel = compactLevel
+                    )
+                }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(cardGap))
 
                 // SUB TABS: KEYPAD VS ALL UNITS COMPARISON
                 PrimaryTabRow(
@@ -253,21 +436,32 @@ fun UnitsScreen(
                     contentColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(tabHeight)
                         .clip(RoundedCornerShape(14.dp))
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
                 ) {
                     Tab(
                         selected = unitsSubTab == 0,
                         onClick = { unitsSubTab = 0 },
-                        text = { Text("Keypad", fontWeight = FontWeight.SemiBold) },
-                        modifier = Modifier.testTag("tab_unit_keypad")
-                    )
+                        modifier = Modifier
+                            .height(tabHeight)
+                            .testTag("tab_unit_keypad")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("Keypad", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                     Tab(
                         selected = unitsSubTab == 1,
                         onClick = { unitsSubTab = 1 },
-                        text = { Text("Compare", fontWeight = FontWeight.SemiBold) },
-                        modifier = Modifier.testTag("tab_unit_compare")
-                    )
+                        modifier = Modifier
+                            .height(tabHeight)
+                            .testTag("tab_unit_compare")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("Compare", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
 
                 if (unitsSubTab == 1) {
@@ -285,19 +479,21 @@ fun UnitsScreen(
                     )
                 }
 
-                // Keypad area anchored consistently at the bottom
+                // Keypad area anchored consistently at the bottom with proportional height & width scaling
                 if (unitsSubTab == 0) {
-                    Spacer(modifier = Modifier.weight(1f))
-                    UnitCategorySelectorStrip(
-                        categories = state.categoryOrder,
-                        selectedCategory = state.selectedCategory,
-                        onCategoryChange = onCategoryChange,
-                        onLongClickCategory = { showCategoryOrderDialog = true }
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    KeypadView(
-                        onKeyPress = onKeypadPress,
-                        modifier = Modifier.fillMaxWidth()
+                    Spacer(modifier = Modifier.height(if (compactLevel >= 2) 4.dp else 6.dp))
+                    AdaptiveBottomKeypadSection(
+                        hasStrip = true,
+                        stripContent = {
+                            UnitCategorySelectorStrip(
+                                categories = state.categoryOrder,
+                                selectedCategory = state.selectedCategory,
+                                onCategoryChange = onCategoryChange,
+                                onLongClickCategory = { showCategoryOrderDialog = true },
+                                compact = compactLevel >= 2
+                            )
+                        },
+                        onKeyPress = onKeypadPress
                     )
                 }
             }
@@ -369,6 +565,7 @@ private fun UnitConversionCard(
     onToAmountClick: () -> Unit,
     onPasteFromAmount: (String) -> Unit,
     onPasteToAmount: (String) -> Unit,
+    compactLevel: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -382,447 +579,540 @@ private fun UnitConversionCard(
         label = "unit_swap_rotation"
     )
 
+    val cardCornerRadius = when (compactLevel) {
+        0 -> 28.dp
+        1 -> 24.dp
+        2 -> 20.dp
+        else -> 18.dp
+    }
+    val cardHorizPadding = if (compactLevel >= 2) 12.dp else 16.dp
+    val cardVertPadding = when (compactLevel) {
+        0 -> 14.dp
+        1 -> 10.dp
+        2 -> 8.dp
+        else -> 6.dp
+    }
+    val bannerVertPadding = when (compactLevel) {
+        0 -> 10.dp
+        1 -> 7.dp
+        2 -> 5.dp
+        else -> 4.dp
+    }
+    val bannerSpacer = when (compactLevel) {
+        0 -> 14.dp
+        1 -> 8.dp
+        2 -> 6.dp
+        else -> 4.dp
+    }
+    val minRowHeight = when (compactLevel) {
+        0 -> 72.dp
+        1 -> 58.dp
+        2 -> 48.dp
+        else -> 42.dp
+    }
+    val boxCornerRadius = when (compactLevel) {
+        0 -> 18.dp
+        1 -> 16.dp
+        2 -> 14.dp
+        else -> 12.dp
+    }
+    val boxHorizPadding = when (compactLevel) {
+        0 -> 14.dp
+        1 -> 12.dp
+        else -> 10.dp
+    }
+    val boxVertPadding = when (compactLevel) {
+        0 -> 10.dp
+        1 -> 7.dp
+        2 -> 4.dp
+        else -> 3.dp
+    }
+    val rowGap = if (compactLevel >= 2) 8.dp else 12.dp
+    val unitBadgeSize = when (compactLevel) {
+        0 -> 36.dp
+        1 -> 32.dp
+        2 -> 28.dp
+        else -> 24.dp
+    }
+    val unitBadgeFontSize = if (compactLevel >= 2) 11.sp else 13.sp
+    val swapButtonSize = when (compactLevel) {
+        0 -> 48.dp
+        1 -> 40.dp
+        2 -> 34.dp
+        else -> 28.dp
+    }
+    val swapIconSize = when (compactLevel) {
+        0 -> 26.dp
+        1 -> 22.dp
+        2 -> 19.dp
+        else -> 16.dp
+    }
+    val swapVertPadding = when (compactLevel) {
+        0 -> 6.dp
+        1 -> 3.dp
+        2 -> 2.dp
+        else -> 1.dp
+    }
+    val baseMaxFont = when (compactLevel) {
+        0 -> 28f
+        1 -> 24f
+        2 -> 20f
+        else -> 18f
+    }
+    val copyBtnModifier = when (compactLevel) {
+        0 -> Modifier
+        1 -> Modifier.height(36.dp)
+        else -> Modifier.height(32.dp)
+    }
+    val copyBtnPadding = if (compactLevel >= 2) {
+        PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+    } else {
+        PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+    }
+
     // HERO UNIT CONVERSION CARD - Non-scrolling
     Card(
         modifier = modifier
             .fillMaxWidth()
             .testTag("unit_conversion_card"),
-            shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
-            ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        shape = RoundedCornerShape(cardCornerRadius),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = cardHorizPadding, vertical = cardVertPadding)
         ) {
-            Column(
+            // FORMULA BANNER
+            Surface(
+                shape = RoundedCornerShape(boxCornerRadius),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .testTag("unit_formula_banner")
             ) {
-                // FORMULA BANNER
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("unit_formula_banner")
+                        .padding(horizontal = boxHorizPadding, vertical = bannerVertPadding),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                        Text(
+                            text = "Formula / Rate",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = state.formulaText,
+                            style = if (compactLevel >= 2) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("unit_formula_text")
+                        )
+                    }
+
+                    FilledTonalButton(
+                        onClick = {
+                            val resultText = "${formatter.format(state.numericFromAmount)} ${state.fromUnit.symbol} = ${formatter.format(state.numericToAmount)} ${state.toUnit.symbol}"
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            val clip = ClipData.newPlainText("Unit Conversion", resultText)
+                            clipboard.setPrimaryClip(clip)
+                            Toast.makeText(context, "Copied: $resultText", Toast.LENGTH_SHORT).show()
+                        },
+                        shape = RoundedCornerShape(if (compactLevel >= 2) 10.dp else 12.dp),
+                        contentPadding = copyBtnPadding,
+                        modifier = copyBtnModifier.testTag("btn_copy_unit_result")
                     ) {
-                        Column(modifier = Modifier.weight(1f, fill = false)) {
-                            Text(
-                                text = "Formula / Rate",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = state.formulaText,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.testTag("unit_formula_text")
-                            )
-                        }
-
-                        FilledTonalButton(
-                            onClick = {
-                                val resultText = "${formatter.format(state.numericFromAmount)} ${state.fromUnit.symbol} = ${formatter.format(state.numericToAmount)} ${state.toUnit.symbol}"
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                val clip = ClipData.newPlainText("Unit Conversion", resultText)
-                                clipboard.setPrimaryClip(clip)
-                                Toast.makeText(context, "Copied: $resultText", Toast.LENGTH_SHORT).show()
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            modifier = Modifier.testTag("btn_copy_unit_result")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ContentCopy,
-                                contentDescription = "Copy result",
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Copy",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = "Copy result",
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Copy",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
+            }
 
-                Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(bannerSpacer))
 
-                // FROM UNIT ROW (Top Position)
-                val isFromActive = state.activeInputSource == ActiveInputSource.BASE
-                val fromDisplayValue = if (isFromActive) {
-                    state.inputAmount.ifEmpty { "0" }
-                } else {
-                    formatter.format(state.numericFromAmount)
+            // FROM UNIT ROW (Top Position)
+            val isFromActive = state.activeInputSource == ActiveInputSource.BASE
+            val fromDisplayValue = if (isFromActive) {
+                state.inputAmount.ifEmpty { "0" }
+            } else {
+                formatter.format(state.numericFromAmount)
+            }
+
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val maxAmountWidth = (maxWidth - rowGap) * 0.48f
+                var fromRowHeight by remember(minRowHeight) { mutableStateOf(minRowHeight) }
+                val fromFontSize = when {
+                    fromDisplayValue.length > 11 -> (baseMaxFont * 0.65f).sp
+                    fromDisplayValue.length > 8 -> (baseMaxFont * 0.75f).sp
+                    fromDisplayValue.length > 6 -> (baseMaxFont * 0.86f).sp
+                    else -> baseMaxFont.sp
                 }
 
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val rowGap = 12.dp
-                    val maxAmountWidth = (maxWidth - rowGap) * 0.48f
-                    var fromRowHeight by remember { mutableStateOf(72.dp) }
-                    val fromFontSize = when {
-                        fromDisplayValue.length > 11 -> 18.sp
-                        fromDisplayValue.length > 8 -> 21.sp
-                        fromDisplayValue.length > 6 -> 24.sp
-                        else -> 28.sp
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 72.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // From Unit Selector Capsule
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                            tonalElevation = 1.dp,
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .heightIn(min = fromRowHeight)
-                                .clip(RoundedCornerShape(18.dp))
-                                .clickable(onClick = onSelectFromUnit)
-                                .testTag("from_unit_selector")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = state.fromUnit.symbol.take(3),
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f, fill = false)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = state.fromUnit.name,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false)
-                                        )
-                                        Icon(
-                                            imageVector = Icons.Default.ArrowDropDown,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.outline,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                    Text(
-                                        text = state.fromUnit.symbol,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(rowGap))
-
-                        // From Amount Box (Tap to edit, long-press to copy/paste)
-                        Box(modifier = Modifier.widthIn(max = maxAmountWidth)) {
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = if (isFromActive) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (state.isAmountHighlighted) 0.85f else 0.45f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                                },
-                                border = if (isFromActive) {
-                                    BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                                } else {
-                                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                                },
-                                modifier = Modifier
-                                    .heightIn(min = 72.dp)
-                                    .onSizeChanged { size ->
-                                        val measuredHeight = maxOf(72.dp, with(density) { size.height.toDp() })
-                                        if (measuredHeight != fromRowHeight) {
-                                            fromRowHeight = measuredHeight
-                                        }
-                                    }
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .combinedClickable(
-                                        onClick = onFromAmountClick,
-                                        onLongClick = { showFromAmountMenu = true }
-                                    )
-                                    .testTag("from_unit_amount_box")
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.End,
-                                    verticalArrangement = Arrangement.Center,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                                ) {
-                                    AnimatedContent(
-                                        targetState = fromDisplayValue,
-                                        transitionSpec = {
-                                            slideInVertically { it / 2 } togetherWith slideOutVertically { -it / 2 }
-                                        },
-                                        label = "from_amount_text"
-                                    ) { text ->
-                                        Text(
-                                            text = text,
-                                            style = MaterialTheme.typography.headlineMedium,
-                                            fontSize = fromFontSize,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isFromActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                            textAlign = TextAlign.End,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    Text(
-                                        text = if (isFromActive) "Active • ${state.fromUnit.symbol}" else "Tap to edit • ${state.fromUnit.symbol}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isFromActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-
-                            AmountContextMenu(
-                                expanded = showFromAmountMenu,
-                                onDismiss = { showFromAmountMenu = false },
-                                amountToCopy = fromDisplayValue,
-                                clipboardLabel = "${state.fromUnit.name} Amount",
-                                allowNegative = state.selectedCategory == UnitCategory.TEMPERATURE,
-                                tagPrefix = "from_unit",
-                                onPasteAmount = onPasteFromAmount
-                            )
-                        }
-                    }
-                }
-
-                // SWAP BUTTON
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 6.dp),
-                    contentAlignment = Alignment.Center
+                        .heightIn(min = minRowHeight),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // From Unit Selector Capsule
                     Surface(
+                        shape = RoundedCornerShape(boxCornerRadius),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        tonalElevation = 1.dp,
                         modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .clickable {
-                                rotationAngle += 180f
-                                onSwapUnits()
-                            }
-                            .testTag("btn_swap_units"),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary,
-                        tonalElevation = 4.dp
+                            .weight(1f, fill = false)
+                            .heightIn(min = fromRowHeight)
+                            .clip(RoundedCornerShape(boxCornerRadius))
+                            .clickable(onClick = onSelectFromUnit)
+                            .testTag("from_unit_selector")
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.SwapVert,
-                                contentDescription = "Swap Units",
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier
-                                    .size(26.dp)
-                                    .rotate(animatedRotation)
-                            )
-                        }
-                    }
-                }
-
-                // TO UNIT ROW (Bottom Position)
-                val isToActive = state.activeInputSource == ActiveInputSource.TARGET
-                val toDisplayValue = if (isToActive) {
-                    state.inputAmount.ifEmpty { "0" }
-                } else {
-                    formatter.format(state.numericToAmount)
-                }
-
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val rowGap = 12.dp
-                    val maxAmountWidth = (maxWidth - rowGap) * 0.48f
-                    var toRowHeight by remember { mutableStateOf(72.dp) }
-                    val toFontSize = when {
-                        toDisplayValue.length > 11 -> 18.sp
-                        toDisplayValue.length > 8 -> 21.sp
-                        toDisplayValue.length > 6 -> 24.sp
-                        else -> 28.sp
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 72.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // To Unit Selector Capsule
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                            tonalElevation = 1.dp,
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .heightIn(min = toRowHeight)
-                                .clip(RoundedCornerShape(18.dp))
-                                .clickable(onClick = onSelectToUnit)
-                                .testTag("to_unit_selector")
+                        Row(
+                            modifier = Modifier.padding(horizontal = boxHorizPadding, vertical = boxVertPadding),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.secondaryContainer),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = state.toUnit.symbol.take(3),
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f, fill = false)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = state.toUnit.name,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false)
-                                        )
-                                        Icon(
-                                            imageVector = Icons.Default.ArrowDropDown,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.outline,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                    Text(
-                                        text = state.toUnit.symbol,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(rowGap))
-
-                        // To Amount Box (Tap to edit, long-press to copy/paste)
-                        Box(modifier = Modifier.widthIn(max = maxAmountWidth)) {
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = if (isToActive) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (state.isAmountHighlighted) 0.85f else 0.45f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                                },
-                                border = if (isToActive) {
-                                    BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                                } else {
-                                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                                },
+                            Box(
                                 modifier = Modifier
-                                    .heightIn(min = 72.dp)
-                                    .onSizeChanged { size ->
-                                        val measuredHeight = maxOf(72.dp, with(density) { size.height.toDp() })
-                                        if (measuredHeight != toRowHeight) {
-                                            toRowHeight = measuredHeight
-                                        }
-                                    }
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .combinedClickable(
-                                        onClick = onToAmountClick,
-                                        onLongClick = { showToAmountMenu = true }
-                                    )
-                                    .testTag("to_unit_amount_box")
+                                    .size(unitBadgeSize)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Column(
-                                    horizontalAlignment = Alignment.End,
-                                    verticalArrangement = Arrangement.Center,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                                ) {
-                                    AnimatedContent(
-                                        targetState = toDisplayValue,
-                                        transitionSpec = {
-                                            slideInVertically { it / 2 } togetherWith slideOutVertically { -it / 2 }
-                                        },
-                                        label = "to_amount_text"
-                                    ) { text ->
-                                        Text(
-                                            text = text,
-                                            style = MaterialTheme.typography.headlineMedium,
-                                            fontSize = toFontSize,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isToActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                            textAlign = TextAlign.End,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                Text(
+                                    text = state.fromUnit.symbol.take(3),
+                                    fontSize = unitBadgeFontSize,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(if (compactLevel >= 2) 8.dp else 10.dp))
+                            Column(modifier = Modifier.weight(1f, fill = false)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = if (isToActive) "Active • ${state.toUnit.symbol}" else "Tap to edit • ${state.toUnit.symbol}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isToActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        text = state.fromUnit.name,
+                                        style = if (compactLevel >= 2) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.ArrowDropDown,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.outline,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Text(
+                                    text = state.fromUnit.symbol,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(rowGap))
+
+                    // From Amount Box (Tap to edit, long-press to copy/paste)
+                    Box(modifier = Modifier.widthIn(max = maxAmountWidth)) {
+                        Surface(
+                            shape = RoundedCornerShape(boxCornerRadius),
+                            color = if (isFromActive) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (state.isAmountHighlighted) 0.85f else 0.45f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                            },
+                            border = if (isFromActive) {
+                                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                            } else {
+                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                            },
+                            modifier = Modifier
+                                .heightIn(min = minRowHeight)
+                                .onSizeChanged { size ->
+                                    val measuredHeight = maxOf(minRowHeight, with(density) { size.height.toDp() })
+                                    if (measuredHeight != fromRowHeight) {
+                                        fromRowHeight = measuredHeight
+                                    }
+                                }
+                                .clip(RoundedCornerShape(boxCornerRadius))
+                                .combinedClickable(
+                                    onClick = onFromAmountClick,
+                                    onLongClick = { showFromAmountMenu = true }
+                                )
+                                .testTag("from_unit_amount_box")
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(horizontal = boxHorizPadding, vertical = boxVertPadding)
+                            ) {
+                                AnimatedContent(
+                                    targetState = fromDisplayValue,
+                                    transitionSpec = {
+                                        slideInVertically { it / 2 } togetherWith slideOutVertically { -it / 2 }
+                                    },
+                                    label = "from_amount_text"
+                                ) { text ->
+                                    Text(
+                                        text = text,
+                                        style = MaterialTheme.typography.headlineMedium,
+                                        fontSize = fromFontSize,
+                                        lineHeight = (fromFontSize.value * 1.12f).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isFromActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                        textAlign = TextAlign.End,
+                                        maxLines = 1,
+                                        softWrap = false,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
+                                Text(
+                                    text = if (isFromActive) "Active • ${state.fromUnit.symbol}" else "Tap to edit • ${state.fromUnit.symbol}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isFromActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-
-                            AmountContextMenu(
-                                expanded = showToAmountMenu,
-                                onDismiss = { showToAmountMenu = false },
-                                amountToCopy = toDisplayValue,
-                                clipboardLabel = "${state.toUnit.name} Amount",
-                                allowNegative = state.selectedCategory == UnitCategory.TEMPERATURE,
-                                tagPrefix = "to_unit",
-                                onPasteAmount = onPasteToAmount
-                            )
                         }
+
+                        AmountContextMenu(
+                            expanded = showFromAmountMenu,
+                            onDismiss = { showFromAmountMenu = false },
+                            amountToCopy = fromDisplayValue,
+                            clipboardLabel = "${state.fromUnit.name} Amount",
+                            allowNegative = state.selectedCategory == UnitCategory.TEMPERATURE,
+                            tagPrefix = "from_unit",
+                            onPasteAmount = onPasteFromAmount
+                        )
+                    }
+                }
+            }
+
+            // SWAP BUTTON
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = swapVertPadding),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .size(swapButtonSize)
+                        .clip(CircleShape)
+                        .clickable {
+                            rotationAngle += 180f
+                            onSwapUnits()
+                        }
+                        .testTag("btn_swap_units"),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    tonalElevation = 4.dp
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.SwapVert,
+                            contentDescription = "Swap Units",
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier
+                                .size(swapIconSize)
+                                .rotate(animatedRotation)
+                        )
+                    }
+                }
+            }
+
+            // TO UNIT ROW (Bottom Position)
+            val isToActive = state.activeInputSource == ActiveInputSource.TARGET
+            val toDisplayValue = if (isToActive) {
+                state.inputAmount.ifEmpty { "0" }
+            } else {
+                formatter.format(state.numericToAmount)
+            }
+
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val maxAmountWidth = (maxWidth - rowGap) * 0.48f
+                var toRowHeight by remember(minRowHeight) { mutableStateOf(minRowHeight) }
+                val toFontSize = when {
+                    toDisplayValue.length > 11 -> (baseMaxFont * 0.65f).sp
+                    toDisplayValue.length > 8 -> (baseMaxFont * 0.75f).sp
+                    toDisplayValue.length > 6 -> (baseMaxFont * 0.86f).sp
+                    else -> baseMaxFont.sp
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = minRowHeight),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // To Unit Selector Capsule
+                    Surface(
+                        shape = RoundedCornerShape(boxCornerRadius),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        tonalElevation = 1.dp,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .heightIn(min = toRowHeight)
+                            .clip(RoundedCornerShape(boxCornerRadius))
+                            .clickable(onClick = onSelectToUnit)
+                            .testTag("to_unit_selector")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = boxHorizPadding, vertical = boxVertPadding),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(unitBadgeSize)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = state.toUnit.symbol.take(3),
+                                    fontSize = unitBadgeFontSize,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(if (compactLevel >= 2) 8.dp else 10.dp))
+                            Column(modifier = Modifier.weight(1f, fill = false)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = state.toUnit.name,
+                                        style = if (compactLevel >= 2) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.ArrowDropDown,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.outline,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Text(
+                                    text = state.toUnit.symbol,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(rowGap))
+
+                    // To Amount Box (Tap to edit, long-press to copy/paste)
+                    Box(modifier = Modifier.widthIn(max = maxAmountWidth)) {
+                        Surface(
+                            shape = RoundedCornerShape(boxCornerRadius),
+                            color = if (isToActive) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (state.isAmountHighlighted) 0.85f else 0.45f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                            },
+                            border = if (isToActive) {
+                                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                            } else {
+                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                            },
+                            modifier = Modifier
+                                .heightIn(min = minRowHeight)
+                                .onSizeChanged { size ->
+                                    val measuredHeight = maxOf(minRowHeight, with(density) { size.height.toDp() })
+                                    if (measuredHeight != toRowHeight) {
+                                        toRowHeight = measuredHeight
+                                    }
+                                }
+                                .clip(RoundedCornerShape(boxCornerRadius))
+                                .combinedClickable(
+                                    onClick = onToAmountClick,
+                                    onLongClick = { showToAmountMenu = true }
+                                )
+                                .testTag("to_unit_amount_box")
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(horizontal = boxHorizPadding, vertical = boxVertPadding)
+                            ) {
+                                AnimatedContent(
+                                    targetState = toDisplayValue,
+                                    transitionSpec = {
+                                        slideInVertically { it / 2 } togetherWith slideOutVertically { -it / 2 }
+                                    },
+                                    label = "to_amount_text"
+                                ) { text ->
+                                    Text(
+                                        text = text,
+                                        style = MaterialTheme.typography.headlineMedium,
+                                        fontSize = toFontSize,
+                                        lineHeight = (toFontSize.value * 1.12f).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isToActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                        textAlign = TextAlign.End,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = if (isToActive) "Active • ${state.toUnit.symbol}" else "Tap to edit • ${state.toUnit.symbol}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isToActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        AmountContextMenu(
+                            expanded = showToAmountMenu,
+                            onDismiss = { showToAmountMenu = false },
+                            amountToCopy = toDisplayValue,
+                            clipboardLabel = "${state.toUnit.name} Amount",
+                            allowNegative = state.selectedCategory == UnitCategory.TEMPERATURE,
+                            tagPrefix = "to_unit",
+                            onPasteAmount = onPasteToAmount
+                        )
                     }
                 }
             }
         }
+    }
 }
 
 @Composable
@@ -913,28 +1203,31 @@ private fun UnitCategorySelectorStrip(
     selectedCategory: UnitCategory,
     onCategoryChange: (UnitCategory) -> Unit,
     onLongClickCategory: () -> Unit = {},
+    compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val chipShape = RoundedCornerShape(if (compact) 12.dp else 14.dp)
+
     Row(
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(vertical = if (compact) 1.dp else 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         categories.forEach { category ->
             val isSelected = category == selectedCategory
             Surface(
                 modifier = Modifier
-                    .heightIn(min = 38.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .heightIn(min = if (compact) 30.dp else 38.dp)
+                    .clip(chipShape)
                     .combinedClickable(
                         onClick = { onCategoryChange(category) },
                         onLongClick = onLongClickCategory
                     )
                     .testTag("chip_category_${category.id}"),
-                shape = RoundedCornerShape(14.dp),
+                shape = chipShape,
                 color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                 border = BorderStroke(
                     1.dp,
@@ -942,20 +1235,23 @@ private fun UnitCategorySelectorStrip(
                 )
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    modifier = Modifier.padding(
+                        horizontal = if (compact) 10.dp else 12.dp,
+                        vertical = if (compact) 4.dp else 7.dp
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 6.dp)
                 ) {
                     Icon(
                         imageVector = getCategoryIcon(category),
                         contentDescription = category.displayName,
                         tint = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(if (compact) 16.dp else 18.dp)
                     )
                     Text(
                         text = category.displayName,
-                        style = MaterialTheme.typography.labelLarge,
-                        lineHeight = 24.sp,
+                        style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                        lineHeight = if (compact) 18.sp else 24.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1

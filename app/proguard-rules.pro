@@ -12,10 +12,18 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# Keep EdgeToEdge entry points un-obfuscated for Play Console static edge-to-edge detection
--keep class androidx.activity.EdgeToEdge { *; }
--keep class androidx.activity.SystemBarStyle { *; }
--keep class androidx.activity.SystemBarStyle$Companion { *; }
+# Preserve AndroidX edge-to-edge, window, and dialog compatibility classes & methods
+# un-obfuscated and non-inlined (while still allowing dead-code shrinking) so Google Play
+# Console static analysis recognizes Jetpack SDK backward-compatibility shims rather than
+# attributing obfuscated root-package classes (e.g., EdgeToEdgeApi23/26/28/29 or DialogWrapper)
+# or inlined methods to first-party app code.
+-keep,allowshrinking class androidx.activity.EdgeToEdge* { *; }
+-keep,allowshrinking class androidx.activity.SystemBarStyle* { *; }
+-keep,allowshrinking class androidx.core.view.WindowCompat* { *; }
+-keep,allowshrinking class androidx.core.view.WindowInsetsControllerCompat* { *; }
+-keep,allowshrinking class androidx.compose.material3.ModalBottomSheetDialog* { *; }
+-keep,allowshrinking class androidx.compose.ui.window.DialogWrapper* { *; }
+-keepnames class androidx.**
 
 # Preserve generic type signatures and annotations required by Retrofit, Moshi, and Room
 -keepattributes Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations,AnnotationDefault

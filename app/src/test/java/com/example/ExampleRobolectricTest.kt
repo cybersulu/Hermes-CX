@@ -48,4 +48,26 @@ class ExampleRobolectricTest {
     assertEquals("c", thirdSessionPrefs.getUnitFrom(UnitCategory.TEMPERATURE))
     assertEquals("f", thirdSessionPrefs.getUnitTo(UnitCategory.TEMPERATURE))
   }
+
+  @Test
+  fun `main activity disables autorotation with nosensor orientation`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val activityInfo = context.packageManager.getActivityInfo(
+      android.content.ComponentName(context, MainActivity::class.java),
+      0
+    )
+    assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_NOSENSOR, activityInfo.screenOrientation)
+  }
+
+  @Test
+  fun `main activity launches with modern edge-to-edge configuration`() {
+    org.robolectric.Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+      val activity = controller.setup().get()
+      org.junit.Assert.assertFalse(activity.window.isNavigationBarContrastEnforced)
+      assertEquals(
+        android.content.pm.ActivityInfo.SCREEN_ORIENTATION_NOSENSOR,
+        activity.requestedOrientation
+      )
+    }
+  }
 }

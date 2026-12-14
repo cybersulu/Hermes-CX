@@ -34,7 +34,9 @@ fun KeypadView(
     onKeyPress: (String) -> Unit,
     modifier: Modifier = Modifier,
     buttonHeight: Dp = 68.dp,
-    spacing: Dp = 10.dp
+    spacing: Dp = 10.dp,
+    columnSpacing: Dp = spacing,
+    horizontalPadding: Dp = 4.dp
 ) {
     val rows = listOf(
         listOf("1", "2", "3"),
@@ -46,13 +48,14 @@ fun KeypadView(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp),
+            .padding(horizontal = horizontalPadding)
+            .testTag("keypad_view"),
         verticalArrangement = Arrangement.spacedBy(spacing)
     ) {
         for (row in rows) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(columnSpacing)
             ) {
                 for (key in row) {
                     KeypadButton(
@@ -81,8 +84,22 @@ private fun KeypadButton(
 ) {
     val isAction = label == "." || label == "DEL"
     val testTagStr = if (label == "DEL") "keypad_del" else "keypad_$label"
-    val isCompactHeight = buttonHeight < 56.dp
-    val cornerShape = RoundedCornerShape(if (isCompactHeight) 15.dp else 18.dp)
+    val cornerRadius = (buttonHeight * 0.27f).coerceIn(10.dp, 18.dp)
+    val cornerShape = RoundedCornerShape(cornerRadius)
+
+    val digitFontSize = when {
+        buttonHeight >= 60.dp -> 25.sp
+        buttonHeight >= 50.dp -> 22.sp
+        buttonHeight >= 40.dp -> 19.sp
+        buttonHeight >= 32.dp -> 16.sp
+        else -> 14.sp
+    }
+    val iconSize = when {
+        buttonHeight >= 60.dp -> 28.dp
+        buttonHeight >= 50.dp -> 24.dp
+        buttonHeight >= 40.dp -> 20.dp
+        else -> 17.dp
+    }
 
     Surface(
         modifier = modifier
@@ -113,12 +130,12 @@ private fun KeypadButton(
                     imageVector = Icons.AutoMirrored.Filled.Backspace,
                     contentDescription = "Backspace",
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(if (isCompactHeight) 24.dp else 28.dp)
+                    modifier = Modifier.size(iconSize)
                 )
             } else {
                 Text(
                     text = label,
-                    fontSize = if (isCompactHeight) 22.sp else 25.sp,
+                    fontSize = digitFontSize,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )

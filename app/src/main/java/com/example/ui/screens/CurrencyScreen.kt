@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -70,9 +72,11 @@ import com.example.ui.components.AdaptiveBottomKeypadSection
 import com.example.ui.components.CurrencySelectSheet
 import com.example.ui.components.FoldableCompareHeader
 import com.example.ui.components.FoldableSplitLayout
-import com.example.ui.components.KeypadView
 import com.example.ui.components.MultiCompareSection
 import com.example.ui.components.RateDisplayCard
+import com.example.ui.components.computeCompactLevel
+import com.example.ui.components.computeMaxConversionCardHeight
+import com.example.ui.components.isCompactLandscapeScreen
 import com.example.ui.components.isFoldableSplitScreen
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -126,7 +130,14 @@ fun CurrencyScreen(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val useFoldableSplit = isFoldableSplitScreen(maxWidth = maxWidth, maxHeight = maxHeight)
+        val containerMaxHeight = maxHeight
+        val useFoldableSplit = isFoldableSplitScreen(maxWidth = maxWidth, maxHeight = containerMaxHeight)
+        val useCompactLandscape = isCompactLandscapeScreen(maxWidth = maxWidth, maxHeight = containerMaxHeight)
+        val compactLevel = computeCompactLevel(
+            maxHeight = containerMaxHeight,
+            isSplitScreen = useFoldableSplit,
+            hasExtraBanner = state.feeEnabled
+        )
 
         PullToRefreshBox(
             isRefreshing = state.isSyncing,
@@ -141,28 +152,46 @@ fun CurrencyScreen(
                     isKeypadOnRight = isFoldableKeypadOnRight,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp),
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = if (compactLevel >= 1) 6.dp else 8.dp,
+                            bottom = if (compactLevel >= 1) 8.dp else 10.dp
+                        ),
                     keypadPane = {
+                        val splitMaxCardHeight = computeMaxConversionCardHeight(
+                            maxHeight = containerMaxHeight,
+                            isSplitScreen = true,
+                            hasStrip = state.savedPairs.isNotEmpty()
+                        )
                         Column(modifier = Modifier.fillMaxSize()) {
-                            RateDisplayCard(
-                                state = state,
-                                onBaseClick = {
-                                    isSelectingBase = true
-                                    coroutineScope.launch { sheetState.show() }
-                                },
-                                onTargetClick = {
-                                    isSelectingTarget = true
-                                    coroutineScope.launch { sheetState.show() }
-                                },
-                                onSwap = onSwap,
-                                onToggleSave = onToggleSavePair,
-                                onBaseAmountClick = onBaseAmountClick,
-                                onTargetAmountClick = onTargetAmountClick,
-                                onPasteBaseAmount = onPasteBaseAmount,
-                                onPasteTargetAmount = onPasteTargetAmount,
-                                onSyncRates = onSyncRates
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = splitMaxCardHeight)
+                                    .verticalScroll(rememberScrollState())
+                            ) {
+                                RateDisplayCard(
+                                    state = state,
+                                    onBaseClick = {
+                                        isSelectingBase = true
+                                        coroutineScope.launch { sheetState.show() }
+                                    },
+                                    onTargetClick = {
+                                        isSelectingTarget = true
+                                        coroutineScope.launch { sheetState.show() }
+                                    },
+                                    onSwap = onSwap,
+                                    onToggleSave = onToggleSavePair,
+                                    onBaseAmountClick = onBaseAmountClick,
+                                    onTargetAmountClick = onTargetAmountClick,
+                                    onPasteBaseAmount = onPasteBaseAmount,
+                                    onPasteTargetAmount = onPasteTargetAmount,
+                                    onSyncRates = onSyncRates,
+                                    compactLevel = compactLevel
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(if (compactLevel >= 2) 4.dp else 8.dp))
                             AdaptiveBottomKeypadSection(
                                 hasStrip = state.savedPairs.isNotEmpty(),
                                 stripContent = {
@@ -175,7 +204,8 @@ fun CurrencyScreen(
                                             pairToEdit = pair
                                             editBase = pair.baseCurrency
                                             editTarget = pair.targetCurrency
-                                        }
+                                        },
+                                        compact = compactLevel >= 2
                                     )
                                 },
                                 onKeyPress = onKeypadPress
@@ -213,45 +243,214 @@ fun CurrencyScreen(
                         }
                     }
                 )
+            } else if (useCompactLandscape) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        RateDisplayCard(
+                            state = state,
+                            onBaseClick = {
+                                isSelectingBase = true
+                                coroutineScope.launch { sheetState.show() }
+                            },
+                            onTargetClick = {
+                                isSelectingTarget = true
+                                coroutineScope.launch { sheetState.show() }
+                            },
+                            onSwap = onSwap,
+                            onToggleSave = onToggleSavePair,
+                            onBaseAmountClick = {
+                                calculatorSubTab = 0
+                                onBaseAmountClick()
+                            },
+                            onTargetAmountClick = {
+                                calculatorSubTab = 0
+                                onTargetAmountClick()
+                            },
+                            onPasteBaseAmount = { pasted ->
+                                calculatorSubTab = 0
+                                onPasteBaseAmount(pasted)
+                            },
+                            onPasteTargetAmount = { pasted ->
+                                calculatorSubTab = 0
+                                onPasteTargetAmount(pasted)
+                            },
+                            onSyncRates = onSyncRates,
+                            compactLevel = 2
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    ) {
+                        PrimaryTabRow(
+                            selectedTabIndex = calculatorSubTab,
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            contentColor = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                        ) {
+                            Tab(
+                                selected = calculatorSubTab == 0,
+                                onClick = { calculatorSubTab = 0 },
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .testTag("tab_keypad")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text("Keypad", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                            Tab(
+                                selected = calculatorSubTab == 1,
+                                onClick = { calculatorSubTab = 1 },
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .testTag("tab_compare")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text("Compare", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+
+                        if (calculatorSubTab == 1) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .verticalScroll(rememberScrollState())
+                            ) {
+                                MultiCompareSection(
+                                    state = state,
+                                    onSelectTarget = { code ->
+                                        if (state.activeInputSource == ActiveInputSource.BASE) {
+                                            onTargetCurrencyChange(code)
+                                        } else {
+                                            onBaseCurrencyChange(code)
+                                        }
+                                        calculatorSubTab = 0
+                                    }
+                                )
+                            }
+                        } else {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            AdaptiveBottomKeypadSection(
+                                hasStrip = state.savedPairs.isNotEmpty(),
+                                stripContent = {
+                                    FavoritePairsSelectorStrip(
+                                        savedPairs = state.savedPairs,
+                                        currentBase = state.baseCurrency,
+                                        currentTarget = state.targetCurrency,
+                                        onSelectPair = onSelectPair,
+                                        onLongClickPair = { pair ->
+                                            pairToEdit = pair
+                                            editBase = pair.baseCurrency
+                                            editTarget = pair.targetCurrency
+                                        },
+                                        compact = true
+                                    )
+                                },
+                                onKeyPress = onKeypadPress
+                            )
+                        }
+                    }
+                }
             } else {
+                val horizPadding = if (compactLevel >= 2) 12.dp else 16.dp
+                val topPadding = when {
+                    compactLevel >= 3 -> 4.dp
+                    compactLevel >= 1 -> 6.dp
+                    else -> 8.dp
+                }
+                val bottomPadding = when {
+                    compactLevel >= 3 -> 6.dp
+                    compactLevel >= 1 -> 8.dp
+                    else -> 12.dp
+                }
+                val cardGap = when (compactLevel) {
+                    0 -> 10.dp
+                    1 -> 8.dp
+                    2 -> 6.dp
+                    else -> 4.dp
+                }
+                val tabHeight = when (compactLevel) {
+                    0 -> 46.dp
+                    1 -> 40.dp
+                    2 -> 35.dp
+                    else -> 32.dp
+                }
+                val portraitMaxCardHeight = computeMaxConversionCardHeight(
+                    maxHeight = containerMaxHeight,
+                    isSplitScreen = false,
+                    hasStrip = state.savedPairs.isNotEmpty(),
+                    tabBarHeight = tabHeight
+                )
+
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)
+                        .padding(start = horizPadding, end = horizPadding, top = topPadding, bottom = bottomPadding)
                 ) {
-                    // Hero Rate Card - Non-scrolling
-                    RateDisplayCard(
-                        state = state,
-                        onBaseClick = {
-                            isSelectingBase = true
-                            coroutineScope.launch { sheetState.show() }
-                        },
-                        onTargetClick = {
-                            isSelectingTarget = true
-                            coroutineScope.launch { sheetState.show() }
-                        },
-                        onSwap = onSwap,
-                        onToggleSave = onToggleSavePair,
-                        onBaseAmountClick = {
-                            calculatorSubTab = 0
-                            onBaseAmountClick()
-                        },
-                        onTargetAmountClick = {
-                            calculatorSubTab = 0
-                            onTargetAmountClick()
-                        },
-                        onPasteBaseAmount = { pasted ->
-                            calculatorSubTab = 0
-                            onPasteBaseAmount(pasted)
-                        },
-                        onPasteTargetAmount = { pasted ->
-                            calculatorSubTab = 0
-                            onPasteTargetAmount(pasted)
-                        },
-                        onSyncRates = onSyncRates
-                    )
+                    // Hero Rate Card - Capped only on ultra-short displays / large font scales to preserve usable keypad
+                    val cardContainerModifier = if (calculatorSubTab == 0) {
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = portraitMaxCardHeight)
+                            .verticalScroll(rememberScrollState())
+                    } else {
+                        Modifier.fillMaxWidth()
+                    }
+                    Box(modifier = cardContainerModifier) {
+                        RateDisplayCard(
+                            state = state,
+                            onBaseClick = {
+                                isSelectingBase = true
+                                coroutineScope.launch { sheetState.show() }
+                            },
+                            onTargetClick = {
+                                isSelectingTarget = true
+                                coroutineScope.launch { sheetState.show() }
+                            },
+                            onSwap = onSwap,
+                            onToggleSave = onToggleSavePair,
+                            onBaseAmountClick = {
+                                calculatorSubTab = 0
+                                onBaseAmountClick()
+                            },
+                            onTargetAmountClick = {
+                                calculatorSubTab = 0
+                                onTargetAmountClick()
+                            },
+                            onPasteBaseAmount = { pasted ->
+                                calculatorSubTab = 0
+                                onPasteBaseAmount(pasted)
+                            },
+                            onPasteTargetAmount = { pasted ->
+                                calculatorSubTab = 0
+                                onPasteTargetAmount(pasted)
+                            },
+                            onSyncRates = onSyncRates,
+                            compactLevel = compactLevel
+                        )
+                    }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(cardGap))
 
                     // Sub Tab Row: Keypad vs Compare - Non-scrolling
                     PrimaryTabRow(
@@ -260,21 +459,32 @@ fun CurrencyScreen(
                         contentColor = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .height(tabHeight)
                             .clip(RoundedCornerShape(14.dp))
                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
                     ) {
                         Tab(
                             selected = calculatorSubTab == 0,
                             onClick = { calculatorSubTab = 0 },
-                            text = { Text("Keypad", fontWeight = FontWeight.SemiBold) },
-                            modifier = Modifier.testTag("tab_keypad")
-                        )
+                            modifier = Modifier
+                                .height(tabHeight)
+                                .testTag("tab_keypad")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("Keypad", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
                         Tab(
                             selected = calculatorSubTab == 1,
                             onClick = { calculatorSubTab = 1 },
-                            text = { Text("Compare", fontWeight = FontWeight.SemiBold) },
-                            modifier = Modifier.testTag("tab_compare")
-                        )
+                            modifier = Modifier
+                                .height(tabHeight)
+                                .testTag("tab_compare")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("Compare", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
                     }
 
                     // Only the Compare sub-tab is scrollable
@@ -299,24 +509,24 @@ fun CurrencyScreen(
                             )
                         }
                     } else {
-                        // Keypad sub-tab: anchored to bottom without scrolling
-                        Spacer(modifier = Modifier.weight(1f))
-                        // Favorite currency pairs selector strip just above the number keypad (limited to 5 pairs)
-                        FavoritePairsSelectorStrip(
-                            savedPairs = state.savedPairs,
-                            currentBase = state.baseCurrency,
-                            currentTarget = state.targetCurrency,
-                            onSelectPair = onSelectPair,
-                            onLongClickPair = { pair ->
-                                pairToEdit = pair
-                                editBase = pair.baseCurrency
-                                editTarget = pair.targetCurrency
-                            }
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        KeypadView(
-                            onKeyPress = onKeypadPress,
-                            modifier = Modifier.fillMaxWidth()
+                        Spacer(modifier = Modifier.height(if (compactLevel >= 2) 4.dp else 6.dp))
+                        AdaptiveBottomKeypadSection(
+                            hasStrip = state.savedPairs.isNotEmpty(),
+                            stripContent = {
+                                FavoritePairsSelectorStrip(
+                                    savedPairs = state.savedPairs,
+                                    currentBase = state.baseCurrency,
+                                    currentTarget = state.targetCurrency,
+                                    onSelectPair = onSelectPair,
+                                    onLongClickPair = { pair ->
+                                        pairToEdit = pair
+                                        editBase = pair.baseCurrency
+                                        editTarget = pair.targetCurrency
+                                    },
+                                    compact = compactLevel >= 2
+                                )
+                            },
+                            onKeyPress = onKeypadPress
                         )
                     }
                 }
@@ -490,19 +700,21 @@ private fun FavoritePairsSelectorStrip(
     currentTarget: String,
     onSelectPair: (String, String) -> Unit,
     onLongClickPair: (SavedCurrencyPairEntity) -> Unit = {},
+    compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     if (savedPairs.isEmpty()) return
 
     // Limit to 5 favorite currency pairs
     val displayPairs = remember(savedPairs) { savedPairs.take(5) }
+    val chipShape = RoundedCornerShape(if (compact) 12.dp else 14.dp)
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(vertical = if (compact) 1.dp else 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         displayPairs.forEach { pair ->
@@ -512,13 +724,13 @@ private fun FavoritePairsSelectorStrip(
 
             Surface(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(chipShape)
                     .combinedClickable(
                         onClick = { onSelectPair(pair.baseCurrency, pair.targetCurrency) },
                         onLongClick = { onLongClickPair(pair) }
                     )
                     .testTag("chip_favorite_pair_${pair.baseCurrency}_${pair.targetCurrency}"),
-                shape = RoundedCornerShape(14.dp),
+                shape = chipShape,
                 color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                 border = BorderStroke(
                     1.dp,
@@ -526,19 +738,24 @@ private fun FavoritePairsSelectorStrip(
                 )
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    modifier = Modifier.padding(
+                        horizontal = if (compact) 10.dp else 12.dp,
+                        vertical = if (compact) 4.dp else 7.dp
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 6.dp)
                 ) {
                     Text(
                         text = "${baseCurrency.flag}${targetCurrency.flag}",
-                        fontSize = 14.sp
+                        fontSize = if (compact) 13.sp else 14.sp
                     )
                     Text(
                         text = "${pair.baseCurrency} / ${pair.targetCurrency}",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }

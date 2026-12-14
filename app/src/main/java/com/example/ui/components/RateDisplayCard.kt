@@ -90,6 +90,7 @@ fun RateDisplayCard(
     onPasteBaseAmount: (String) -> Unit = {},
     onPasteTargetAmount: (String) -> Unit = {},
     onSyncRates: () -> Unit = {},
+    compactLevel: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -118,11 +119,95 @@ fun RateDisplayCard(
         timeFormatter.format(Date(state.lastUpdatedMillis))
     }
 
+    val cardCornerRadius = when (compactLevel) {
+        0 -> 28.dp
+        1 -> 24.dp
+        2 -> 20.dp
+        else -> 18.dp
+    }
+    val cardHorizPadding = if (compactLevel >= 2) 12.dp else 16.dp
+    val cardVertPadding = when (compactLevel) {
+        0 -> 14.dp
+        1 -> 10.dp
+        2 -> 8.dp
+        else -> 6.dp
+    }
+    val bannerVertPadding = when (compactLevel) {
+        0 -> 10.dp
+        1 -> 7.dp
+        2 -> 5.dp
+        else -> 4.dp
+    }
+    val bannerSpacer = when (compactLevel) {
+        0 -> 14.dp
+        1 -> 8.dp
+        2 -> 6.dp
+        else -> 4.dp
+    }
+    val minRowHeight = when (compactLevel) {
+        0 -> 72.dp
+        1 -> 58.dp
+        2 -> 48.dp
+        else -> 42.dp
+    }
+    val boxCornerRadius = when (compactLevel) {
+        0 -> 18.dp
+        1 -> 16.dp
+        2 -> 14.dp
+        else -> 12.dp
+    }
+    val boxHorizPadding = when (compactLevel) {
+        0 -> 14.dp
+        1 -> 12.dp
+        else -> 10.dp
+    }
+    val boxVertPadding = when (compactLevel) {
+        0 -> 10.dp
+        1 -> 7.dp
+        2 -> 4.dp
+        else -> 3.dp
+    }
+    val rowGap = if (compactLevel >= 2) 8.dp else 12.dp
+    val flagFontSize = when (compactLevel) {
+        0 -> 28.sp
+        1 -> 24.sp
+        2 -> 20.sp
+        else -> 18.sp
+    }
+    val swapButtonSize = when (compactLevel) {
+        0 -> 48.dp
+        1 -> 40.dp
+        2 -> 34.dp
+        else -> 28.dp
+    }
+    val swapIconSize = when (compactLevel) {
+        0 -> 26.dp
+        1 -> 22.dp
+        2 -> 19.dp
+        else -> 16.dp
+    }
+    val swapVertPadding = when (compactLevel) {
+        0 -> 6.dp
+        1 -> 3.dp
+        2 -> 2.dp
+        else -> 1.dp
+    }
+    val copyBtnModifier = when (compactLevel) {
+        0 -> Modifier
+        1 -> Modifier.height(36.dp)
+        else -> Modifier.height(32.dp)
+    }
+    val copyBtnPadding = if (compactLevel >= 2) {
+        PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+    } else {
+        PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+    }
+
     Card(
         modifier = modifier
             .fillMaxWidth()
             .testTag("rate_display_card"),
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(cardCornerRadius),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
@@ -132,11 +217,11 @@ fun RateDisplayCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .padding(horizontal = cardHorizPadding, vertical = cardVertPadding)
         ) {
             // RATE FORMULA BANNER WITH RIGHT-ALIGNED COPY BUTTON
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(boxCornerRadius),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                 modifier = Modifier
@@ -146,7 +231,7 @@ fun RateDisplayCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = boxHorizPadding, vertical = bannerVertPadding),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -235,9 +320,9 @@ fun RateDisplayCard(
                             clipboard.setPrimaryClip(clip)
                             Toast.makeText(context, "Copied: $resultText", Toast.LENGTH_SHORT).show()
                         },
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        modifier = Modifier.testTag("btn_copy_currency_result")
+                        shape = RoundedCornerShape(if (compactLevel >= 2) 10.dp else 12.dp),
+                        contentPadding = copyBtnPadding,
+                        modifier = copyBtnModifier.testTag("btn_copy_currency_result")
                     ) {
                         Icon(
                             imageVector = Icons.Default.ContentCopy,
@@ -254,7 +339,7 @@ fun RateDisplayCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(bannerSpacer))
 
             // FOREIGN / TARGET CURRENCY ROW (Top Position)
             val isTargetActive = state.activeInputSource == ActiveInputSource.TARGET
@@ -265,47 +350,52 @@ fun RateDisplayCard(
             }
 
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val rowGap = 12.dp
                 val maxAmountWidth = (maxWidth - rowGap) * 0.48f
-                var targetRowHeight by remember { mutableStateOf(72.dp) }
+                var targetRowHeight by remember(minRowHeight) { mutableStateOf(minRowHeight) }
+                val baseMaxFont = when (compactLevel) {
+                    0 -> 28f
+                    1 -> 24f
+                    2 -> 20f
+                    else -> 18f
+                }
                 val targetFontSize = when {
-                    targetDisplayValue.length > 11 -> 18.sp
-                    targetDisplayValue.length > 8 -> 21.sp
-                    targetDisplayValue.length > 6 -> 24.sp
-                    else -> 28.sp
+                    targetDisplayValue.length > 11 -> (baseMaxFont * 0.65f).sp
+                    targetDisplayValue.length > 8 -> (baseMaxFont * 0.75f).sp
+                    targetDisplayValue.length > 6 -> (baseMaxFont * 0.86f).sp
+                    else -> baseMaxFont.sp
                 }
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 72.dp),
+                        .heightIn(min = minRowHeight),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Target / Foreign Currency Selector Capsule
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(boxCornerRadius),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                         tonalElevation = 1.dp,
                         modifier = Modifier
                             .weight(1f, fill = false)
                             .heightIn(min = targetRowHeight)
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(boxCornerRadius))
                             .clickable(onClick = onTargetClick)
                             .testTag("target_currency_selector")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = boxHorizPadding, vertical = boxVertPadding),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(text = targetCurrency.flag, fontSize = 28.sp)
-                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(text = targetCurrency.flag, fontSize = flagFontSize)
+                            Spacer(modifier = Modifier.width(if (compactLevel >= 2) 8.dp else 10.dp))
                             Column(modifier = Modifier.weight(1f, fill = false)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         text = targetCurrency.code,
-                                        style = MaterialTheme.typography.titleLarge,
+                                        style = if (compactLevel >= 2) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
@@ -335,7 +425,7 @@ fun RateDisplayCard(
                     // Target Amount Display Box (Tap to edit, long-press to copy/paste)
                     Box(modifier = Modifier.widthIn(max = maxAmountWidth)) {
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(boxCornerRadius),
                             color = if (isTargetActive) {
                                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (state.isAmountHighlighted) 0.85f else 0.45f)
                             } else {
@@ -347,14 +437,14 @@ fun RateDisplayCard(
                                 BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                             },
                             modifier = Modifier
-                                .heightIn(min = 72.dp)
+                                .heightIn(min = minRowHeight)
                                 .onSizeChanged { size ->
-                                    val measuredHeight = maxOf(72.dp, with(density) { size.height.toDp() })
+                                    val measuredHeight = maxOf(minRowHeight, with(density) { size.height.toDp() })
                                     if (measuredHeight != targetRowHeight) {
                                         targetRowHeight = measuredHeight
                                     }
                                 }
-                                .clip(RoundedCornerShape(18.dp))
+                                .clip(RoundedCornerShape(boxCornerRadius))
                                 .combinedClickable(
                                     onClick = onTargetAmountClick,
                                     onLongClick = { showTargetAmountMenu = true }
@@ -364,7 +454,7 @@ fun RateDisplayCard(
                             Column(
                                 horizontalAlignment = Alignment.End,
                                 verticalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                modifier = Modifier.padding(horizontal = boxHorizPadding, vertical = boxVertPadding)
                             ) {
                                 AnimatedContent(
                                     targetState = targetDisplayValue,
@@ -377,6 +467,7 @@ fun RateDisplayCard(
                                         text = text,
                                         style = MaterialTheme.typography.headlineMedium,
                                         fontSize = targetFontSize,
+                                        lineHeight = (targetFontSize.value * 1.12f).sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isTargetActive) {
                                             MaterialTheme.colorScheme.onPrimaryContainer
@@ -443,12 +534,12 @@ fun RateDisplayCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 6.dp),
+                    .padding(vertical = swapVertPadding),
                 contentAlignment = Alignment.Center
             ) {
                 Surface(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(swapButtonSize)
                         .clip(CircleShape)
                         .clickable {
                             rotationState += 180f
@@ -465,7 +556,7 @@ fun RateDisplayCard(
                             contentDescription = "Swap Currencies",
                             tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier
-                                .size(26.dp)
+                                .size(swapIconSize)
                                 .rotate(animatedRotation)
                         )
                     }
@@ -481,47 +572,52 @@ fun RateDisplayCard(
             }
 
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val rowGap = 12.dp
                 val maxAmountWidth = (maxWidth - rowGap) * 0.48f
-                var baseRowHeight by remember { mutableStateOf(72.dp) }
+                var baseRowHeight by remember(minRowHeight) { mutableStateOf(minRowHeight) }
+                val baseMaxFont = when (compactLevel) {
+                    0 -> 28f
+                    1 -> 24f
+                    2 -> 20f
+                    else -> 18f
+                }
                 val baseFontSize = when {
-                    baseDisplayValue.length > 11 -> 18.sp
-                    baseDisplayValue.length > 8 -> 21.sp
-                    baseDisplayValue.length > 6 -> 24.sp
-                    else -> 28.sp
+                    baseDisplayValue.length > 11 -> (baseMaxFont * 0.65f).sp
+                    baseDisplayValue.length > 8 -> (baseMaxFont * 0.75f).sp
+                    baseDisplayValue.length > 6 -> (baseMaxFont * 0.86f).sp
+                    else -> baseMaxFont.sp
                 }
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 72.dp),
+                        .heightIn(min = minRowHeight),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Base Currency Selector Capsule
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(boxCornerRadius),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                         tonalElevation = 1.dp,
                         modifier = Modifier
                             .weight(1f, fill = false)
                             .heightIn(min = baseRowHeight)
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(boxCornerRadius))
                             .clickable(onClick = onBaseClick)
                             .testTag("base_currency_selector")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = boxHorizPadding, vertical = boxVertPadding),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(text = baseCurrency.flag, fontSize = 28.sp)
-                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(text = baseCurrency.flag, fontSize = flagFontSize)
+                            Spacer(modifier = Modifier.width(if (compactLevel >= 2) 8.dp else 10.dp))
                             Column(modifier = Modifier.weight(1f, fill = false)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         text = baseCurrency.code,
-                                        style = MaterialTheme.typography.titleLarge,
+                                        style = if (compactLevel >= 2) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
@@ -551,7 +647,7 @@ fun RateDisplayCard(
                     // Base Amount Display Box (Tap to edit, long-press to copy/paste)
                     Box(modifier = Modifier.widthIn(max = maxAmountWidth)) {
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(boxCornerRadius),
                             color = if (isBaseActive) {
                                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (state.isAmountHighlighted) 0.85f else 0.45f)
                             } else {
@@ -563,14 +659,14 @@ fun RateDisplayCard(
                                 BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                             },
                             modifier = Modifier
-                                .heightIn(min = 72.dp)
+                                .heightIn(min = minRowHeight)
                                 .onSizeChanged { size ->
-                                    val measuredHeight = maxOf(72.dp, with(density) { size.height.toDp() })
+                                    val measuredHeight = maxOf(minRowHeight, with(density) { size.height.toDp() })
                                     if (measuredHeight != baseRowHeight) {
                                         baseRowHeight = measuredHeight
                                     }
                                 }
-                                .clip(RoundedCornerShape(18.dp))
+                                .clip(RoundedCornerShape(boxCornerRadius))
                                 .combinedClickable(
                                     onClick = onBaseAmountClick,
                                     onLongClick = { showBaseAmountMenu = true }
@@ -580,7 +676,7 @@ fun RateDisplayCard(
                             Column(
                                 horizontalAlignment = Alignment.End,
                                 verticalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                modifier = Modifier.padding(horizontal = boxHorizPadding, vertical = boxVertPadding)
                             ) {
                                 AnimatedContent(
                                     targetState = baseDisplayValue,
@@ -593,6 +689,7 @@ fun RateDisplayCard(
                                         text = text,
                                         style = MaterialTheme.typography.headlineMedium,
                                         fontSize = baseFontSize,
+                                        lineHeight = (baseFontSize.value * 1.12f).sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isBaseActive) {
                                             MaterialTheme.colorScheme.onPrimaryContainer
@@ -657,28 +754,37 @@ fun RateDisplayCard(
 
             // OPTIONAL FEE / MARKUP BREAKDOWN
             if (state.feeEnabled) {
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(if (compactLevel >= 2) 5.dp else 8.dp))
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(if (compactLevel >= 2) 10.dp else 12.dp),
                     color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(
+                                horizontal = if (compactLevel >= 2) 10.dp else 12.dp,
+                                vertical = if (compactLevel >= 2) 4.dp else 6.dp
+                            ),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = "Bank/FX Fee (${state.feePercent}%): -${formatter.format(state.feeAmount)} ${baseCurrency.code}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Net: ${formatter.format(state.recipientGets)} ${targetCurrency.code}",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1
                         )
                     }
                 }
